@@ -30,28 +30,28 @@ func TestDurableQueueRetainsMessagesWithoutConsumer(t *testing.T) {
 		_ = conn.Close(cleanupCtx)
 	})
 	// No consumer or queue exists yet: publishing must declare the durable route.
-	accepted, err := PublishDurable(ctx, name, "purge.server", uri, name, "purge.#",
-		[]byte("purge job"))
+	queue := NewQueue(uri, name, "purge.#")
+	accepted, err := queue.Publish(ctx, name, "purge.server", []byte("purge job"))
 	if err != nil || !accepted {
 		t.Fatalf("publish: accepted=%v err=%v", accepted, err)
 	}
-	consumer, closeConsumer, err := DeclareAndBindDurableConsumer(
-		ctx, name, "purge.#", uri, name,
-	)
+	if err := queue.Declare(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	consumer, err := queue.Consume(ctx, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { closeMessagingResource(closeConsumer) })
+	t.Cleanup(func() { closeMessagingResource(consumer.Close) })
 	delivery, err := consumer.Receive(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery == nil || delivery.Message() == nil {
+	if delivery == nil || delivery.Body() == nil {
 		t.Fatal("persistent job was not retained")
 	}
-	message := delivery.Message()
-	if string(message.GetData()) != "purge job" ||
-		message.Header == nil || !message.Header.Durable {
+	message := delivery.(rabbitDelivery).Message()
+	if string(delivery.Body()) != "purge job" || message.Header == nil || !message.Header.Durable {
 		t.Fatal("job body or persistent message header was lost")
 	}
 	if err := delivery.Accept(ctx); err != nil {
