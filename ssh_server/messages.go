@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/list"
-	"charm.land/bubbles/v2/textinput"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/log/v2"
 	"github.com/gocql/gocql"
@@ -137,7 +137,7 @@ type messagesModel struct {
 	width, height, historyScroll int
 
 	list, friends    list.Model
-	input            textinput.Model
+	input            messageComposer
 	state            messagesState
 	userID, grpcPort string
 	accessToken      bearerToken
@@ -165,9 +165,8 @@ func newMessagesModel(
 	messages.Title = "Messages"
 	friends := list.New(nil, delegate, width, height)
 	friends.Title = "New Message"
-	input := textinput.New()
-	input.Prompt = "Message: "
-	input.SetVirtualCursor(true)
+	input := newMessageComposer()
+	input.resize(width, height)
 	return messagesModel{
 		width: width, height: height,
 		list:        messages,
@@ -188,7 +187,7 @@ func newMessagesModel(
 
 func (m *messagesModel) setSize(width, height int) {
 	m.width, m.height = width, height
-	m.input.SetWidth(max(1, width-15))
+	m.input.resize(width, height)
 	m.list.SetSize(width, height)
 	m.friends.SetSize(width, height)
 }
@@ -469,7 +468,7 @@ func (m messagesModel) View() string {
 		} else if m.errorText != "" {
 			view += "\n\n" + m.errorText
 		}
-		return view + "\n\nEnter to send • Esc to go back"
+		return view + "\n\nEnter send • Shift+Enter newline • Esc back"
 	case messagesViewingConversation:
 		friendName := m.friendNames[m.selectedDM.GetDmId()]
 		if friendName == "" {
@@ -499,7 +498,7 @@ func (m messagesModel) View() string {
 			footer = "Sending…"
 		}
 		return conversationView("Conversation with "+friendName, history, m.input.View(),
-			footer, "Enter send · PgUp/PgDn scroll · Esc messages", m.width, m.height, m.historyScroll)
+			footer, "Enter send · Shift+Enter newline · PgUp/PgDn scroll · Esc messages", m.width, m.height, m.historyScroll)
 
 	default:
 		view := m.list.View()

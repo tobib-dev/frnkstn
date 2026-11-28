@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	serversv1 "github.com/tobib-dev/frnkstn-proto/servers/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -37,6 +39,64 @@ func TestFindMessageThread(t *testing.T) {
 			}
 			if err != nil || id != "thread" || len(items) != 2 {
 				t.Fatalf("unexpected thread: id=%q items=%v error=%v", id, items, err)
+			}
+		})
+	}
+}
+
+func TestChannelMessageArrowsFollowDisplayOrder(t *testing.T) {
+	m := newServersModel("user", bearerToken{}, "")
+	m.page, m.busy = serverChannelMessages, false
+	m.messages = []*serversv1.MessageItem{{MessageId: "newest"}, {MessageId: "middle"}, {MessageId: "oldest"}}
+	for _, key := range []rune{tea.KeyUp, tea.KeyUp, tea.KeyUp, tea.KeyDown, tea.KeyDown, tea.KeyDown} {
+		previous := m.messageSelected
+		m, _ = m.Update(tea.KeyPressMsg{Code: key})
+		expected := min(previous+1, len(m.messages)-1)
+		if key == tea.KeyDown {
+			expected = max(0, previous-1)
+		}
+		if m.messageSelected != expected {
+			t.Fatalf("key=%v selected=%d, want=%d", key, m.messageSelected, expected)
+		}
+	}
+}
+
+type threadReplyClient struct {
+	serversv1.ServerServiceClient
+	item *serversv1.ThreadItem
+}
+
+func (c threadReplyClient) CreateReply(context.Context, *serversv1.CreateReplyRequest, ...grpc.CallOption) (*serversv1.CreateReplyResponse, error) {
+	return &serversv1.CreateReplyResponse{Item: c.item}, nil
+}
+
+func (c threadReplyClient) ReplyThread(context.Context, *serversv1.ReplyThreadRequest, ...grpc.CallOption) (*serversv1.ReplyThreadResponse, error) {
+	return &serversv1.ReplyThreadResponse{Item: c.item}, nil
+}
+
+func TestThreadReplyImmediatelyUpdatesThreadAndChannel(t *testing.T) {
+	for _, operation := range []serverOperation{createThread, replyThread} {
+		t.Run(map[serverOperation]string{createThread: "create", replyThread: "reply"}[operation], func(t *testing.T) {
+			m := newServersModel("author", bearerToken{}, "")
+			m.item = &serversv1.ServerItem{ServerId: "server", ServerName: "Server"}
+			m.channels = []*serversv1.ChannelItem{{ChannelId: "channel", ChannelName: "general"}}
+			m.messages = []*serversv1.MessageItem{{MessageId: "root", Content: "Original message", AuthorUsername: "root author"}}
+			m.threadMessages = []*serversv1.ThreadItem{{MessageId: "root", ThreadId: "root", Content: "Original message"}}
+			m.page, m.composeThreadID, m.busy = serverComposeMessage, "root", true
+			m.messageInput.SetValue("A new reply")
+			item := &serversv1.ThreadItem{ServerId: "server", ChannelId: "channel", ThreadId: "root", MessageId: "reply", AuthorId: "author", AuthorName: "Alice", Content: "A new reply"}
+			result := serverResultMsg{operation: operation}
+			m.threadWriteRequest(context.Background(), threadReplyClient{item: item}, &result)
+			m, _ = m.Update(result)
+			if m.busy || m.page != serverComposeMessage || m.messageInput.Value() != "" || len(m.threadMessages) != 2 || m.threadMessages[0].GetMessageId() != "reply" {
+				t.Fatalf("thread not immediately updated: %+v", m)
+			}
+			if !strings.Contains(m.View(), "A new reply") {
+				t.Fatal("author cannot see the reply in the thread")
+			}
+			m.page = serverChannelMessages
+			if len(m.messages) != 2 || m.messages[0].GetMessageId() != "reply" || !strings.Contains(m.View(), "A new reply") {
+				t.Fatal("channel history requires a reload to see the reply")
 			}
 		})
 	}

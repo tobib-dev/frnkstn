@@ -18,7 +18,12 @@ func conversationView(title, history, input, notice, help string, width, height,
 		height = 24
 	}
 	width, height = max(1, width-conversationMargin), max(1, height-conversationMargin)
-	footer := strings.Repeat("─", width) + "\n" + ansi.Truncate(input, width, "")
+	inputLines := strings.Split(input, "\n")
+	for i, line := range inputLines {
+		inputLines[i] = ansi.Truncate(line, width, "")
+	}
+	input = strings.Join(inputLines, "\n")
+	footer := strings.Repeat("─", width) + "\n" + input
 	if notice != "" {
 		footer += "\n" + ansi.Wrap(notice, width, "")
 	}
@@ -29,7 +34,7 @@ func conversationView(title, history, input, notice, help string, width, height,
 		lines := strings.Split(footer, "\n")
 		// Preserve the composer even in a very short terminal.
 		if height == 1 {
-			return ansi.Truncate(input, width, "")
+			return ansi.Truncate(strings.Split(input, "\n")[0], width, "")
 		}
 		return strings.Join(lines[:min(height, len(lines))], "\n")
 	}
@@ -42,7 +47,7 @@ func conversationView(title, history, input, notice, help string, width, height,
 
 func (m *serversModel) setSize(width, height int) {
 	m.width, m.height = width, height
-	m.messageInput.SetWidth(max(1, width-conversationMargin-10))
+	m.messageInput.resize(width, height)
 }
 
 func (m serversModel) conversationVisible() bool {
@@ -100,7 +105,7 @@ func (m serversModel) conversationView() string {
 		help = "r reply · PgUp/PgDn scroll · Esc threads"
 	}
 	if m.page == serverComposeMessage || m.page == serverEditMessage {
-		help = "Enter send · @ tag · Tab navigate · PgUp/PgDn scroll · Esc cancel"
+		help = "Enter send · Shift+Enter newline · @ tag · Tab navigate · PgUp/PgDn scroll · Esc cancel"
 		if m.creatingThread {
 			title += " · New thread reply"
 		}

@@ -132,7 +132,7 @@ func TestSuccessfulSignInOpensHome(t *testing.T) {
 		"Sign in successful",
 		"Messages",
 		"Servers",
-		"Add friend",
+		"Friends",
 		"Notifications",
 		"Profile",
 		"Sign out",

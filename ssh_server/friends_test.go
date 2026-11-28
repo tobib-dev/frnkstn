@@ -116,24 +116,24 @@ func TestHomeAddFriend(t *testing.T) {
 			m.user = userInfo{userID: "user"}
 			m.grpcPort = port
 			m.list.Select(2)
-			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if m.state != homeAddingFriend ||
-				!m.addFriend.input.Focused() ||
-				!strings.Contains(
-					m.View().Content,
-					"Add friend",
-				) {
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if m.state != homeAddingFriend || !strings.Contains(m.View().Content, "Friends") {
+				t.Fatal("friends screen did not open")
+			}
+			m, _ = m.Update(cmd())
+			m, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+			if !m.friends.add.input.Focused() {
 				t.Fatal("add friend form did not open")
 			}
-			m.addFriend.input.SetValue(" bob ")
-			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if cmd == nil || !m.addFriend.adding {
+			m.friends.add.input.SetValue(" bob ")
+			m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if cmd == nil || !m.friends.add.adding {
 				t.Fatal("friend request did not start")
 			}
 			m, _ = m.Update(cmd())
 			if fail {
 				if m.state != homeAddingFriend ||
-					m.addFriend.adding ||
+					m.friends.add.adding ||
 					!strings.Contains(
 						m.View().Content,
 						"No user found",
@@ -145,14 +145,14 @@ func TestHomeAddFriend(t *testing.T) {
 			if service.request == nil || service.request.FriendId != "friend" {
 				t.Fatalf("incorrect friend request: %+v", service.request)
 			}
-			if m.state != homeReady {
-				t.Fatal("successful request did not return home")
+			if m.state != homeAddingFriend || m.friends.adding {
+				t.Fatal("successful request did not return to friends")
 			}
 		})
 	}
 }
 
-func TestProfileDisplaysUnrespondedRequests(t *testing.T) {
+func TestFriendsDisplaysAcceptedAndPendingRequests(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -164,14 +164,14 @@ func TestProfileDisplaysUnrespondedRequests(t *testing.T) {
 	go server.Serve(listener)
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 
-	model := newProfileModel(userInfo{userID: "user"}, bearerToken{}, port)
+	model := newFriendsModel(80, 32, "user", bearerToken{}, port)
 	msg := fetchPendingFriendRequests(bearerToken{value: "user"}, port)()
 	model, _ = model.Update(msg)
 	view := model.View()
-	if model.loadingRequests ||
+	if model.loading ||
 		!strings.Contains(
 			view,
-			"Unresponded requests",
+			"Pending",
 		) ||
 		!strings.Contains(
 			view,
@@ -179,8 +179,8 @@ func TestProfileDisplaysUnrespondedRequests(t *testing.T) {
 		) {
 		t.Fatalf("pending request was not displayed: %q", view)
 	}
-	if strings.Contains(view, "carol") {
-		t.Fatalf("accepted friend was displayed as an unresponded request: %q", view)
+	if !strings.Contains(view, "carol") {
+		t.Fatalf("accepted friend missing: %q", view)
 	}
 }
 
@@ -207,7 +207,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 			wantAction: "cancel:friendship",
 			wantOptions: []string{
 				"Cancel",
-				"Home",
+				"Back",
 			},
 		},
 		{
@@ -217,7 +217,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 			wantOptions: []string{
 				"Accept",
 				"Decline",
-				"Home",
+				"Back",
 			},
 		},
 		{
@@ -228,7 +228,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 			wantOptions: []string{
 				"Accept",
 				"Decline",
-				"Home",
+				"Back",
 			},
 		},
 	}
@@ -236,15 +236,14 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			service.action = ""
 			m := newHomeModel(80, 24)
-			m.state = homeEditingProfile
-			m.profile = newProfileModel(userInfo{userID: "user"}, bearerToken{}, port)
-			m.profile, _ = m.profile.focusName()
-			m.profile.loadingRequests = false
+			m.state = homeAddingFriend
+			m.friends = newFriendsModel(80, 24, "user", bearerToken{}, port)
+
 			friendID := "user"
 			if test.requester == "user" {
 				friendID = "other"
 			}
-			m.profile.pendingRequests = []*friendsv1.GetFriendsItem{
+			requests := []*friendsv1.GetFriendsItem{
 				{
 					UserId:         test.requester,
 					FriendshipId:   "friendship",
@@ -254,8 +253,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 				},
 			}
 
-			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+			m, _ = m.Update(pendingFriendRequestsLoadedMsg{items: requests})
 			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			view := m.View().Content
 			for _, option := range test.wantOptions {
@@ -267,24 +265,23 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 				m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			}
 			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if cmd == nil || !m.profile.acting {
+			if cmd == nil || !m.friends.acting {
 				t.Fatal("friend request action did not start")
 			}
 			m, _ = m.Update(cmd())
-			if m.state != homeReady || service.action != test.wantAction {
-				t.Fatalf("action did not return home: state=%v action=%q", m.state, service.action)
+			if m.state != homeAddingFriend || m.friends.selected != nil || service.action != test.wantAction {
+				t.Fatalf("action did not return to Friends: state=%v action=%q", m.state, service.action)
 			}
 		})
 	}
 
 	m := newHomeModel(80, 24)
-	m.state = homeEditingProfile
-	m.profile = newProfileModel(userInfo{userID: "user"}, bearerToken{}, port)
-	m.profile.selectedRequest = &friendsv1.GetFriendsItem{UserId: "user"}
-	m.profile.actionCursor = 1
+	m.state = homeAddingFriend
+	m.friends = newFriendsModel(80, 24, "user", bearerToken{}, port)
+	m.friends.selected = &friendsv1.GetFriendsItem{UserId: "user"}
+	m.friends.actionCursor = 1
 	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m, _ = m.Update(cmd())
-	if m.state != homeReady {
-		t.Fatal("Home option did not return home")
+	if cmd != nil || m.state != homeAddingFriend || m.friends.selected != nil {
+		t.Fatal("Back option did not return to Friends")
 	}
 }

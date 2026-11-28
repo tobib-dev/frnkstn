@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	friendsv1 "github.com/tobib-dev/frnkstn-proto/friends/v1"
 	usersV1 "github.com/tobib-dev/frnkstn-proto/users/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -19,6 +20,28 @@ type profileTestServer struct {
 	deletes    chan *usersV1.DeleteUserRequest
 	fail       bool
 	deleteFail bool
+}
+
+func TestProfileHasNoFriendRequestFlow(t *testing.T) {
+	m := newProfileModel(userInfo{userID: "user", name: "Alice", username: "alice"}, bearerToken{}, "")
+	m, _ = m.focusName()
+	m, _ = m.Update(pendingFriendRequestsLoadedMsg{items: []*friendsv1.GetFriendsItem{
+		{FriendUsername: "pending-person", Status: "pending"},
+	}})
+	view := m.View()
+	for _, label := range []string{"requests", "pending-person", "Accept", "Decline"} {
+		if strings.Contains(view, label) {
+			t.Fatalf("profile contains friend-request content %q", label)
+		}
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if !m.username.Focused() {
+		t.Fatal("Tab did not focus username")
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if !m.name.Focused() {
+		t.Fatal("Tab should cycle back to name")
+	}
 }
 
 func (s *profileTestServer) DeleteUser(

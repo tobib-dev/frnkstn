@@ -89,6 +89,7 @@ type serverResultMsg struct {
 	messages       []*serversv1.MessageItem
 	threads        []*serversv1.ThreadItem
 	threadMessages []*serversv1.ThreadItem
+	threadMessage  *serversv1.ThreadItem
 	threadID       string
 	nextToken      string
 	mod            *serversv1.ModItem
@@ -129,7 +130,7 @@ type serversModel struct {
 	creatingThread   bool
 	messageSelected  int
 	nextPageToken    string
-	messageInput     textinput.Model
+	messageInput     messageComposer
 	friends          []*friendsv1.GetFriendsItem
 	friendSelected   int
 	notice           string
@@ -142,9 +143,7 @@ func newServersModel(userID string, accessToken bearerToken, grpcPort string) se
 	name, bio := textinput.New(), textinput.New()
 	input := textinput.New()
 	input.SetVirtualCursor(true)
-	messageInput := textinput.New()
-	messageInput.Prompt = "Message: "
-	messageInput.SetVirtualCursor(true)
+	messageInput := newMessageComposer()
 	name.Prompt, bio.Prompt = "Name: ", "Bio: "
 	name.SetVirtualCursor(true)
 	bio.SetVirtualCursor(true)
@@ -309,31 +308,8 @@ func (m serversModel) request(operation serverOperation, item *serversv1.ServerI
 			if err == nil {
 				result.threadMessages = response.GetItems()
 			}
-		case createThread:
-			channel := m.channels[m.channelSelected]
-			root := m.messages[m.messageSelected]
-			tags, err := resolveMentionedUsers(ctx, client, m.item.GetServerId(), m.messageInput.Value())
-			if err != nil {
-				result.err = err
-				break
-			}
-			response, err := client.CreateReply(ctx, &serversv1.CreateReplyRequest{ServerId: m.item.GetServerId(), ChannelId: channel.GetChannelId(), TaggedUserIds: tags, OriginalMessageId: root.GetMessageId(), AuthorId: m.userID, Content: strings.TrimSpace(m.messageInput.Value())})
-			result.err = err
-			if err == nil && response.GetItem() != nil {
-				result.threadID = response.GetItem().GetThreadId()
-			}
-		case replyThread:
-			tags, err := resolveMentionedUsers(ctx, client, m.item.GetServerId(), m.messageInput.Value())
-			if err != nil {
-				result.err = err
-				break
-			}
-			channel := m.channels[m.channelSelected]
-			response, err := client.ReplyThread(ctx, &serversv1.ReplyThreadRequest{ServerId: m.item.GetServerId(), ChannelId: channel.GetChannelId(), TaggedUserIds: tags, ThreadId: m.composeThreadID, AuthorId: m.userID, Content: strings.TrimSpace(m.messageInput.Value())})
-			result.err = err
-			if err == nil && response.GetItem() != nil {
-				result.threadID = response.GetItem().GetThreadId()
-			}
+		case createThread, replyThread:
+			m.threadWriteRequest(ctx, client, &result)
 		case deleteChannelMessage:
 			message := m.messages[m.messageSelected]
 			_, result.err = client.DeleteMessage(ctx, &serversv1.DeleteMessageRequest{
@@ -502,10 +478,8 @@ func (m serversModel) Update(msg tea.Msg) (serversModel, tea.Cmd) {
 			m.composeThreadID, m.creatingThread, m.historyScroll = m.threadID, false, 0
 			return m, tea.Batch(clockCmd, m.messageInput.Focus())
 		case createThread, replyThread:
-			m.creatingThread = false
-			m.messageInput.Reset()
-			m.threadID, m.page = result.threadID, serverThreadMessages
-			return m, tea.Batch(clockCmd, m.request(loadThread, nil))
+			m.applyThreadReply(result.threadMessage, result.operation == createThread)
+			return m, tea.Batch(clockCmd, m.messageInput.Focus())
 		case postChannelMessage, editChannelMessage, deleteChannelMessage:
 			m.messages, m.nextPageToken, m.page = result.messages, result.nextToken, serverChannelMessages
 			m.historyScroll = 0
@@ -785,12 +759,12 @@ func (m serversModel) Update(msg tea.Msg) (serversModel, tea.Cmd) {
 				return m, m.request(openMessageThread, nil)
 			}
 		case "up", "k":
-			if m.messageSelected > 0 {
-				m.messageSelected--
-			}
-		case "down", "j":
 			if m.messageSelected < len(m.messages)-1 {
 				m.messageSelected++
+			}
+		case "down", "j":
+			if m.messageSelected > 0 {
+				m.messageSelected--
 			}
 		case "n":
 			m.messageInput.SetValue("")

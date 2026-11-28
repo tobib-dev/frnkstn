@@ -39,7 +39,7 @@ func (m serversModel) loadMentionMembers() tea.Cmd {
 
 func (m serversModel) mentionMatches() []*serversv1.MemberItem {
 	value := []rune(m.messageInput.Value())
-	if m.mentionStart < 0 || m.mentionStart >= len(value) {
+	if m.mentionStart < 0 || m.mentionStart >= len(value) || m.messageInput.Position() <= m.mentionStart {
 		return nil
 	}
 	query := strings.ToLower(string(value[m.mentionStart+1 : m.messageInput.Position()]))
