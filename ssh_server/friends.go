@@ -197,3 +197,23 @@ func resolveFriendRequest(
 	}
 	return err
 }
+
+func friendRequestOptions(request *friendsv1.GetFriendsItem, userID string) []friendRequestOption {
+	if request.GetUserId() == userID {
+		return []friendRequestOption{
+			{
+				label:   "Cancel",
+				action:  cancelFriendRequest,
+				message: "Friend request canceled",
+			},
+			{
+				label: "Home",
+			},
+		}
+	}
+	return []friendRequestOption{
+		{label: "Accept", action: acceptFriendRequest, message: "Friend request accepted"},
+		{label: "Decline", action: declineFriendRequest, message: "Friend request declined"},
+		{label: "Home"},
+	}
+}

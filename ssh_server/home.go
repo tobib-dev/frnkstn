@@ -38,7 +38,7 @@ func (i homeItem) FilterValue() string {
 	case serversHomeItem:
 		return "Servers"
 	case addFriendHomeItem:
-		return "Add friend"
+		return "Friends"
 	case notificationsHomeItem:
 		return "Notifications"
 	case profileHomeItem:
@@ -77,7 +77,7 @@ type homeModel struct {
 	grpcPort            string
 	user                userInfo
 	profile             profileModel
-	addFriend           addFriendModel
+	friends             friendsModel
 	messages            messagesModel
 	notifications       notificationsModel
 	servers             serversModel
@@ -158,6 +158,10 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		return m, scheduleNotificationPoll()
 	case notificationsPollTickMsg:
 		return m, pollNotifications(m.session.internalAccessToken, m.grpcPort)
+	case enterFriendsMsg:
+		m.state = homeAddingFriend
+		m.friends = newFriendsModel(m.list.Width(), m.list.Height(), m.user.userID, m.session.internalAccessToken, m.grpcPort)
+		return m, fetchPendingFriendRequests(m.session.internalAccessToken, m.grpcPort)
 	case enterNotificationInviteMsg:
 		m.state = homeViewingServers
 		m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.grpcPort)
@@ -197,6 +201,9 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.list.SetSize(size.Width, size.Height)
 		m.servers.setSize(size.Width, size.Height)
+		if m.state == homeAddingFriend {
+			m.friends.list.SetSize(max(1, size.Width-4), max(1, size.Height-6))
+		}
 		if m.state == homeViewingMessages {
 			m.messages.setSize(size.Width, size.Height)
 		}
@@ -245,31 +252,22 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		log.Info("deleted user account", "user", profileLogUser(m.user))
 		return m, func() tea.Msg { return signOutSuccessMsg{} }
 	}
-	if added, ok := msg.(friendAddedMsg); ok && m.state == homeAddingFriend {
-		m.state = homeReady
-		return m, m.list.NewStatusMessage("Friend request sent to " + added.username)
-	}
-	if resolved, ok := msg.(friendRequestResolvedMsg); ok && m.state == homeEditingProfile {
-		m.state = homeReady
-		if resolved.message == "" {
-			return m, nil
-		}
-		return m, m.list.NewStatusMessage(resolved.message)
-	}
+
 	if m.state == homeAddingFriend {
-		if key, ok := msg.(tea.KeyPressMsg); ok && !m.addFriend.adding {
-			switch key.String() {
-			case "esc":
+		if key, ok := msg.(tea.KeyPressMsg); ok {
+			if key.String() == "ctrl+c" {
+				return m.signOut(true)
+			}
+			if key.String() == "esc" && !m.friends.adding && !m.friends.acting && m.friends.selected == nil && m.friends.list.FilterState() == list.Unfiltered {
 				m.state = homeReady
 				return m, nil
-			case "ctrl+c":
-				return m.signOut(true)
 			}
 		}
 		var cmd tea.Cmd
-		m.addFriend, cmd = m.addFriend.Update(msg)
+		m.friends, cmd = m.friends.Update(msg)
 		return m, cmd
 	}
+
 	if m.state == homeViewingMessages {
 		if key, ok := msg.(tea.KeyPressMsg); ok {
 			switch key.String() {
@@ -312,13 +310,11 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		return m, cmd
 	}
 	if m.state == homeEditingProfile {
-		if key, ok := msg.(tea.KeyPressMsg); ok && !m.profile.saving && !m.profile.acting {
+		if key, ok := msg.(tea.KeyPressMsg); ok && !m.profile.saving && !m.profile.deleting {
 			switch key.String() {
 			case "esc":
-				if m.profile.selectedRequest == nil {
-					m.state = homeReady
-					return m, nil
-				}
+				m.state = homeReady
+				return m, nil
 			case "ctrl+c":
 				return m.signOut(true)
 			}
@@ -360,11 +356,12 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 				)
 				return m, fetchMessagesByUser(m.session.internalAccessToken, m.grpcPort)
 			}
+			m.messages.setSize(m.list.Width(), m.list.Height())
 			return m, nil
 		case addFriendHomeItem:
 			m.state = homeAddingFriend
-			m.addFriend = newAddFriendModel(m.user.userID, m.session.internalAccessToken, m.grpcPort)
-			return m, m.addFriend.input.Focus()
+			m.friends = newFriendsModel(m.list.Width(), m.list.Height(), m.user.userID, m.session.internalAccessToken, m.grpcPort)
+			return m, fetchPendingFriendRequests(m.session.internalAccessToken, m.grpcPort)
 		case notificationsHomeItem:
 			m.state = homeViewingNotifications
 			m.notifications = newNotificationsModel(m.user.userID, m.session.internalAccessToken, m.grpcPort)
@@ -380,7 +377,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 			m.profile = newProfileModel(m.user, m.session.internalAccessToken, m.grpcPort)
 			var cmd tea.Cmd
 			m.profile, cmd = m.profile.focusName()
-			return m, tea.Batch(cmd, fetchPendingFriendRequests(m.session.internalAccessToken, m.grpcPort))
+			return m, cmd
 		case signOutHomeItem:
 			return m.signOut(false)
 		case exitHomeItem:
@@ -459,7 +456,7 @@ func (m homeModel) View() tea.View {
 		return m.renderContent(m.profile.View())
 	}
 	if m.state == homeAddingFriend {
-		return m.renderContent(m.addFriend.View())
+		return m.renderContent(m.friends.View())
 	}
 	if m.state == homeViewingMessages {
 		return m.renderContent(m.messages.View())

@@ -62,8 +62,12 @@ type notificationUpdatedMsg struct {
 	replacement       *notificationItem
 	enterConversation bool
 	authorID          string
+	openFriends       bool
 }
-type notificationUpdateFailedMsg struct{ err error }
+type notificationUpdateFailedMsg struct {
+	err     error
+	message string
+}
 type enterNotificationConversationMsg struct{ authorID string }
 type enterNotificationInviteMsg struct{ shareCode string }
 
@@ -73,6 +77,7 @@ const (
 	markNotificationSeen notificationAction = iota
 	enterNotificationConversation
 	openNotificationInvite
+	acceptNotificationFriend
 )
 
 type notificationsModel struct {
@@ -113,6 +118,9 @@ func (m notificationsModel) Update(msg tea.Msg) (notificationsModel, tea.Cmd) {
 		m.normalizeCursor()
 		m.selected = -1
 		m.errorText = ""
+		if msg.openFriends {
+			return m, func() tea.Msg { return enterFriendsMsg{} }
+		}
 		if msg.enterConversation {
 			return m, func() tea.Msg { return enterNotificationConversationMsg{authorID: msg.authorID} }
 		}
@@ -120,6 +128,9 @@ func (m notificationsModel) Update(msg tea.Msg) (notificationsModel, tea.Cmd) {
 	case notificationUpdateFailedMsg:
 		m.updating = false
 		m.errorText = "Could not mark notification as seen."
+		if msg.message != "" {
+			m.errorText = msg.message
+		}
 		return m, nil
 	}
 	if m.loading || m.updating {
@@ -184,6 +195,9 @@ func (m notificationsModel) updateSelected(msg tea.Msg) (notificationsModel, tea
 			return m, func() tea.Msg { return enterNotificationInviteMsg{shareCode: code} }
 		}
 		m.updating, m.errorText = true, ""
+		if action == acceptNotificationFriend {
+			return m, acceptFriendNotification(m.userID, m.accessToken, m.grpcPort, m.selected, m.items[m.selected])
+		}
 		return m, updateNotification(
 			m.accessToken,
 			m.grpcPort,
@@ -203,6 +217,9 @@ func (m notificationsModel) actions() []notificationAction {
 	if m.items[m.selected].kind == inviteNotification {
 		actions = append(actions, openNotificationInvite)
 	}
+	if item := m.items[m.selected]; item.kind == friendNotification && item.friend.GetStatus() == pendingFriendStatus {
+		actions = append(actions, acceptNotificationFriend)
+	}
 	return actions
 }
 
@@ -212,6 +229,8 @@ func (a notificationAction) label() string {
 		return "Mark as seen"
 	case openNotificationInvite:
 		return "Open invitation"
+	case acceptNotificationFriend:
+		return "Accept friend request"
 	default:
 		return "Enter conversation"
 	}
@@ -228,7 +247,7 @@ func (m notificationsModel) View() string {
 			view += cursor + action.label() + "\n"
 		}
 		if m.updating {
-			view += "\nMarking notification as seen…"
+			view += "\nUpdating notification…"
 		} else if m.errorText != "" {
 			view += "\n" + m.errorText
 		}
@@ -256,7 +275,7 @@ func (m notificationsModel) View() string {
 		}
 	}
 	if m.updating {
-		view += "\n\nMarking notification as seen…"
+		view += "\n\nUpdating notification…"
 	} else if m.errorText != "" {
 		view += "\n\n" + m.errorText
 	}
