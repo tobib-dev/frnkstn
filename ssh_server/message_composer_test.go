@@ -33,3 +33,17 @@ func TestMessageComposerLimitAndWrappedCursor(t *testing.T) {
 		t.Fatalf("multiline cursor position=%d, want 14", input.Position())
 	}
 }
+
+func TestMessageComposerShowsLabelOnce(t *testing.T) {
+	input := newMessageComposer()
+	input.resize(30, 24)
+	for _, value := range []string{"", "first line\nsecond line", strings.Repeat("wrapped text ", 30)} {
+		input.SetValue(value)
+		if strings.Count(ansi.Strip(input.View()), "Message:") != 1 {
+			t.Fatal("composer must show one label, including when scrolled")
+		}
+		if input.Value() != value {
+			t.Fatal("rendering changed the message")
+		}
+	}
+}

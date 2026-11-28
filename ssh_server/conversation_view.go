@@ -64,7 +64,8 @@ func (m serversModel) conversationView() string {
 		title += " · Thread"
 		for i := len(m.threadMessages) - 1; i >= 0; i-- {
 			item := m.threadMessages[i]
-			history.WriteString(serverMessageTimestamp(item.GetMessageId()) + " " + item.GetAuthorName() + ": " + item.GetContent() + "\n")
+			prefix := serverMessageTimestamp(item.GetMessageId()) + " " + item.GetAuthorName() + ": "
+			history.WriteString(renderedMessage(prefix, item.GetContent(), m.width) + "\n")
 		}
 	} else {
 		for i := len(m.messages) - 1; i >= 0; i-- {
@@ -73,10 +74,12 @@ func (m serversModel) conversationView() string {
 			if i == m.messageSelected {
 				cursor = "> "
 			}
-			history.WriteString(cursor + serverMessageTimestamp(item.GetMessageId()) + " " + item.GetAuthorUsername() + ": " + item.GetContent())
+			prefix := cursor + serverMessageTimestamp(item.GetMessageId()) + " " + item.GetAuthorUsername() + ": "
+			content := item.GetContent()
 			if item.GetEdited() {
-				history.WriteString(" (edited)")
+				content += " (edited)"
 			}
+			history.WriteString(renderedMessage(prefix, content, m.width))
 			history.WriteByte('\n')
 		}
 	}

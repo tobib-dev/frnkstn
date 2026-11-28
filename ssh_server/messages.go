@@ -485,11 +485,11 @@ func (m messagesModel) View() string {
 				if item.GetAuthorId() == m.userID {
 					author = "You"
 				}
-				history += author + ": " + item.GetContent()
+				content := item.GetContent()
 				if sentAt, ok := messageTime(item); ok {
-					history += " • " + sentAt.Local().Format("Jan 2, 2006 3:04 PM")
+					content += " • " + sentAt.Local().Format("Jan 2, 2006 3:04 PM")
 				}
-				history += "\n"
+				history += renderedMessage(author+": ", content, m.width) + "\n"
 			}
 		}
 

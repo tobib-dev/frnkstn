@@ -14,7 +14,7 @@ type messageComposer struct{ textarea.Model }
 
 func newMessageComposer() messageComposer {
 	input := textarea.New()
-	input.Prompt = "Message: "
+	input.Prompt = ""
 	input.ShowLineNumbers = false
 	input.CharLimit = maxMessageCharacters
 	input.MaxHeight = 0
@@ -27,7 +27,7 @@ func newMessageComposer() messageComposer {
 }
 
 func (m messageComposer) View() string {
-	return m.Model.View() + fmt.Sprintf("\n%d/%d characters", len([]rune(m.Value())), maxMessageCharacters)
+	return "Message:\n" + m.Model.View() + fmt.Sprintf("\n%d/%d characters", len([]rune(m.Value())), maxMessageCharacters)
 }
 
 func (m messageComposer) Update(msg tea.Msg) (messageComposer, tea.Cmd) {
