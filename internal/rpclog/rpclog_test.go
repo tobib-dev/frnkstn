@@ -33,7 +33,10 @@ func TestHandlerLogsCompletedRequest(t *testing.T) {
 		},
 	)
 
-	want := []any{"method", "/test.Service/Get", "duration_ms", float64(25), "status", "NotFound"}
+	want := []any{
+		"path", "/test.Service/Get", "method", "Get",
+		"duration_ms", float64(25), "status", "NotFound",
+	}
 	if message != "request completed" || !reflect.DeepEqual(fields, want) {
 		t.Fatalf("unexpected log: %q %v", message, fields)
 	}

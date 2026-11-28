@@ -64,3 +64,27 @@ If `go.work` already exists, use `go work use . ../frnkstn-proto` instead.
 After publishing the protobuf changes, update the module version in `go.mod`
 and verify with `GOWORK=off go test ./...` before shipping. The local `go.work`
 and `go.work.sum` are ignored by Git.
+
+### Request metrics and log adapter
+
+The API writes one JSON record per completed gRPC call, including streaming
+calls and failures. Each record contains `path` (for example,
+`/users.v1.UserService/GetUserByGHID`), `method` (`GetUserByGHID`), `status`
+(the gRPC status name), and `duration_ms`. The SSH client's request logs use
+the same fields. The API's configured `LOGFILE` is the source for the adapter;
+Prometheus exposition and scraping belong in the adapter container.
+
+Set `LOGS_TOKEN` to a secret shared with the adapter. The `logs.v1.LogsService`
+`GetLogs` RPC requires `authorization: Bearer <LOGS_TOKEN>` metadata and
+rejects all requests when the token is unset. Keep this connection on a trusted
+private network or use a TLS proxy, since the API currently serves plaintext gRPC.
+Only the configured log file is accessible; callers cannot supply a file path.
+
+Call `GetLogs` with offset zero initially, then resume using the last response's
+`next_offset`. Each call streams a finite snapshot in chunks up to 64 KiB.
+Buffer incomplete JSON lines across chunks and polls before counting requests.
+Persist the offset with the adapter's counters to avoid counting records twice
+after restarting. An offset beyond the current file size returns `OutOfRange`.
+File rotation detection is not provided; reset the adapter's offset when replacing
+or truncating the log file. Filter `LogsService` calls in the adapter if collection
+traffic should be excluded from application metrics.

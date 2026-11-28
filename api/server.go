@@ -11,6 +11,7 @@ import (
 
 	dmsV1 "github.com/tobib-dev/frnkstn-proto/dms/v1"
 	friendsV1 "github.com/tobib-dev/frnkstn-proto/friends/v1"
+	logsv1 "github.com/tobib-dev/frnkstn-proto/logs/v1"
 	moderationsv1 "github.com/tobib-dev/frnkstn-proto/moderations"
 	ntfnV1 "github.com/tobib-dev/frnkstn-proto/notifications/v1"
 	serverV1 "github.com/tobib-dev/frnkstn-proto/servers/v1"
@@ -127,6 +128,7 @@ func main() {
 	}
 
 	usersV1.RegisterUserServiceServer(server, userService)
+	logsv1.RegisterLogsServiceServer(server, NewLogsService(logFile, os.Getenv("LOGS_TOKEN")))
 	sessionsV1.RegisterSessionServiceServer(server, sessionService)
 	friendsV1.RegisterFriendServiceServer(server, friendshipService)
 	dmsV1.RegisterDMServiceServer(server, directMessageService)

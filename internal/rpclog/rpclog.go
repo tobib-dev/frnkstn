@@ -2,6 +2,7 @@ package rpclog
 
 import (
 	"context"
+	"path"
 
 	"google.golang.org/grpc/stats"
 	"google.golang.org/grpc/status"
@@ -23,8 +24,10 @@ func (h Handler) HandleRPC(ctx context.Context, rpcStats stats.RPCStats) {
 	if !ok {
 		return
 	}
+	fullMethod, _ := ctx.Value(methodKey{}).(string)
 	h.Log(h.Message,
-		"method", ctx.Value(methodKey{}),
+		"path", fullMethod,
+		"method", path.Base(fullMethod),
 		"duration_ms", end.EndTime.Sub(end.BeginTime).Seconds()*1000,
 		"status", status.Code(end.Error).String(),
 	)
