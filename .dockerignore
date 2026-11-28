@@ -1,0 +1,14 @@
+.git
+.agents
+.aws
+.codex
+.env
+.env.*
+**/.ssh
+**/*.log
+go.work
+go.work.sum
+api/api
+api/frnkstn
+api/serve.sh
+ssh_server/tui
