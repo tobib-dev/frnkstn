@@ -268,15 +268,15 @@ func TestOpeningConversationDisplaysHistoryAndIncomingMessage(t *testing.T) {
 	view := model.View()
 	for _, text := range []string{
 		"Conversation with bob",
-		"You: hello from me •",
-		"bob: hello from them •",
-		"bob: live message •",
+		"hello from me",
+		"hello from them",
+		"live message",
 	} {
 		if !strings.Contains(view, text) {
 			t.Fatalf("conversation view missing %q: %q", text, view)
 		}
 	}
-	if !strings.Contains(view, "Message: ") {
+	if !strings.Contains(view, "Message:\n") {
 		t.Fatalf("conversation is missing the reply input: %q", view)
 	}
 	model, _ = model.Update(cmd())
@@ -296,7 +296,7 @@ func TestOpeningConversationDisplaysHistoryAndIncomingMessage(t *testing.T) {
 		service.sent.GetDmId() != "friendship" {
 		t.Fatal("conversation reply did not complete in the open thread")
 	}
-	if !strings.Contains(model.View(), "You: reply from conversation") {
+	if !strings.Contains(model.View(), "reply from conversation") {
 		t.Fatal("sent conversation reply was not displayed")
 	}
 	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})

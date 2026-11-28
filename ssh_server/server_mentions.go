@@ -6,6 +6,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	serversv1 "github.com/tobib-dev/frnkstn-proto/servers/v1"
@@ -140,10 +141,10 @@ func resolveMentionedUsers(ctx context.Context, client serversv1.ServerServiceCl
 	return ids, nil
 }
 
-func serverMessageTimestamp(value string) string {
+func serverMessageTime(value string) time.Time {
 	id, err := gocql.ParseUUID(value)
 	if err != nil || id.Version() != 1 {
-		return ""
+		return time.Time{}
 	}
-	return id.Time().Local().Format("Jan 2 15:04")
+	return id.Time()
 }

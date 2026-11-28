@@ -57,30 +57,23 @@ func (m serversModel) conversationVisible() bool {
 
 func (m serversModel) conversationView() string {
 	title := m.item.GetServerName() + " · #" + m.channels[m.channelSelected].GetChannelName()
-	var history strings.Builder
+	history := messageHistory{width: m.width}
 	thread := m.page == serverThreadMessages ||
 		(m.page == serverComposeMessage && m.composeThreadID != "" && !m.creatingThread)
 	if thread {
 		title += " · Thread"
 		for i := len(m.threadMessages) - 1; i >= 0; i-- {
 			item := m.threadMessages[i]
-			prefix := serverMessageTimestamp(item.GetMessageId()) + " " + item.GetAuthorName() + ": "
-			history.WriteString(renderedMessage(prefix, item.GetContent(), m.width) + "\n")
+			history.add(item.GetAuthorName(), item.GetContent(), serverMessageTime(item.GetMessageId()), false)
 		}
 	} else {
 		for i := len(m.messages) - 1; i >= 0; i-- {
 			item := m.messages[i]
-			cursor := "  "
-			if i == m.messageSelected {
-				cursor = "> "
-			}
-			prefix := cursor + serverMessageTimestamp(item.GetMessageId()) + " " + item.GetAuthorUsername() + ": "
 			content := item.GetContent()
 			if item.GetEdited() {
 				content += " (edited)"
 			}
-			history.WriteString(renderedMessage(prefix, content, m.width))
-			history.WriteByte('\n')
+			history.add(item.GetAuthorUsername(), content, serverMessageTime(item.GetMessageId()), i == m.messageSelected)
 		}
 	}
 	if history.Len() == 0 {

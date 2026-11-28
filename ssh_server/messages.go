@@ -474,22 +474,19 @@ func (m messagesModel) View() string {
 		if friendName == "" {
 			friendName = "Them"
 		}
-		history := ""
+		history := messageHistory{width: m.width}
 		if m.loading {
-			history += "Loading messages…"
+			history.WriteString("Loading messages…")
 		} else if len(m.conversation) == 0 {
-			history += "No messages yet."
+			history.WriteString("No messages yet.")
 		} else {
 			for _, item := range m.conversation {
 				author := friendName
 				if item.GetAuthorId() == m.userID {
 					author = "You"
 				}
-				content := item.GetContent()
-				if sentAt, ok := messageTime(item); ok {
-					content += " • " + sentAt.Local().Format("Jan 2, 2006 3:04 PM")
-				}
-				history += renderedMessage(author+": ", content, m.width) + "\n"
+				sentAt, _ := messageTime(item)
+				history.add(author, item.GetContent(), sentAt, false)
 			}
 		}
 
@@ -497,7 +494,7 @@ func (m messagesModel) View() string {
 		if m.sending {
 			footer = "Sending…"
 		}
-		return conversationView("Conversation with "+friendName, history, m.input.View(),
+		return conversationView("Conversation with "+friendName, history.String(), m.input.View(),
 			footer, "Enter send · Shift+Enter newline · PgUp/PgDn scroll · Esc messages", m.width, m.height, m.historyScroll)
 
 	default:
