@@ -10,6 +10,7 @@ import (
 	"github.com/gocql/gocql"
 	ntfnV1 "github.com/tobib-dev/frnkstn-proto/notifications/v1"
 	"github.com/tobib-dev/frnkstn/api/internal/db"
+	"github.com/tobib-dev/frnkstn/api/internal/messaging"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -136,6 +137,7 @@ func (s *testNotificationStore) GetFriendNotification(
 }
 
 type testNotificationBroker struct {
+	messaging.Queue
 	exchange, routingKey string
 	body                 []byte
 	publishes            int

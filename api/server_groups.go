@@ -9,6 +9,7 @@ import (
 	moderationsv1 "github.com/tobib-dev/frnkstn-proto/moderations"
 	servV1 "github.com/tobib-dev/frnkstn-proto/servers/v1"
 	"github.com/tobib-dev/frnkstn/api/internal/db"
+	"github.com/tobib-dev/frnkstn/api/internal/messaging"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -31,7 +32,7 @@ type serverService struct {
 		CleanupRemovedMember(context.Context, gocql.UUID, gocql.UUID, time.Time) error
 	}
 	n10n   *notificationService
-	broker durableBroker
+	broker messaging.Queue
 	servV1.UnimplementedServerServiceServer
 	moderationsv1.UnimplementedModerationServiceServer
 }
@@ -51,7 +52,7 @@ func NewServerService(cfg *Config, messages db.ChannelMessageStore) *serverServi
 		cleanup:  &cfg.db.session,
 	}
 	if cfg.brokerURI != "" {
-		service.broker = rabbitDurableBroker{uri: cfg.brokerURI}
+		service.broker = messaging.NewQueue(cfg.brokerURI, serverCleanupQueue, serverTopic+"#")
 	}
 	return service
 }

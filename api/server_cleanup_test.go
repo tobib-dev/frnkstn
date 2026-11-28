@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gocql/gocql"
+	"github.com/tobib-dev/frnkstn/api/internal/messaging"
 )
 
 type testServerCleanupStore struct {
@@ -107,6 +108,7 @@ func (s *testServerCleanupStore) CleanupRemovedMember(
 }
 
 type testServerCleanupBroker struct {
+	messaging.Queue
 	err    error
 	called chan serverCleanupEvent
 }

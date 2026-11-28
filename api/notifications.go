@@ -20,25 +20,13 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type transientBroker interface {
-	Publish(context.Context, string, string, []byte) (bool, error)
-}
-
-type rabbitTransientBroker struct{ uri string }
-
-func (b rabbitTransientBroker) Publish(
-	ctx context.Context, exchange, routingKey string, body []byte,
-) (bool, error) {
-	return messaging.Publish(ctx, exchange, routingKey, b.uri, body)
-}
-
 type notificationService struct {
 	cfg      *Config
 	store    db.NotificationStore
 	messages interface {
 		GetMessageByID(context.Context, gocql.UUID) (db.DM, error)
 	}
-	broker transientBroker
+	broker messaging.Queue
 	ntfnV1.UnimplementedN10NServiceServer
 }
 
@@ -51,7 +39,7 @@ const (
 func NewNotificationService(cfg *Config) *notificationService {
 	service := &notificationService{cfg: cfg, store: &cfg.db.session, messages: &cfg.db.session}
 	if cfg.brokerURI != "" {
-		service.broker = rabbitTransientBroker{uri: cfg.brokerURI}
+		service.broker = messaging.NewQueue(cfg.brokerURI, "", notificationTopic+"#")
 	}
 	return service
 }
@@ -368,16 +356,10 @@ func notificationRoutingKey(userID string) string {
 }
 
 func (s *notificationService) StartNotificationConsumer(ctx context.Context) error {
-	if s.cfg.brokerURI == "" {
+	if s.broker == nil {
 		return nil
 	}
-	consumer, closeConsumer, err := messaging.DeclareAndBindConsumer(
-		ctx,
-		notificationExchange,
-		notificationTopic+
-			"#",
-		s.cfg.brokerURI,
-	)
+	consumer, err := s.broker.Consume(ctx, notificationExchange)
 	if err != nil {
 		return err
 	}
@@ -385,7 +367,7 @@ func (s *notificationService) StartNotificationConsumer(ctx context.Context) err
 		defer func() {
 			closeCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			_ = closeConsumer(closeCtx)
+			_ = consumer.Close(closeCtx)
 		}()
 		logger := s.cfg.logger.With("location", "StartNotificationConsumer", "topic", notificationTopic+"#")
 		for {
@@ -396,14 +378,19 @@ func (s *notificationService) StartNotificationConsumer(ctx context.Context) err
 				}
 				return
 			}
-			if delivery == nil || delivery.Message() == nil {
+			if delivery == nil {
 				logger.Error("received empty notification")
 				continue
 			}
+			if delivery.Body() == nil {
+				logger.Error("received empty notification")
+				_ = delivery.Discard(ctx)
+				continue
+			}
 			item := &ntfnV1.SubscribeResponse{}
-			if err := proto.Unmarshal(delivery.Message().GetData(), item); err != nil {
+			if err := proto.Unmarshal(delivery.Body(), item); err != nil {
 				logger.Error("failed to decode notification", "error", err)
-				_ = delivery.Discard(ctx, nil)
+				_ = delivery.Discard(ctx)
 				continue
 			}
 			var addErr error
@@ -418,7 +405,7 @@ func (s *notificationService) StartNotificationConsumer(ctx context.Context) err
 				addErr = s.addServerMessageNotification(ctx, item.GetServerMessage())
 			default:
 				logger.Error("received notification without an item")
-				_ = delivery.Discard(ctx, nil)
+				_ = delivery.Discard(ctx)
 				continue
 			}
 			if addErr != nil {

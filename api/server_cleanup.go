@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gocql/gocql"
-	"github.com/tobib-dev/frnkstn/api/internal/messaging"
 )
 
 const (
@@ -21,23 +20,6 @@ const (
 	cleanupServerPurge   = "server_purge"
 	cleanupMemberRemoved = "member_removed"
 )
-
-type durableBroker interface {
-	Publish(context.Context, string, string, []byte) (bool, error)
-}
-
-type rabbitDurableBroker struct{ uri string }
-
-func (b rabbitDurableBroker) Publish(
-	ctx context.Context, exchange,
-	routingKey string, body []byte,
-) (bool, error) {
-	return messaging.PublishDurable(
-		ctx, exchange, routingKey,
-		b.uri, serverCleanupQueue,
-		serverTopic+"#", body,
-	)
-}
 
 func serverRoutingKey(serverID string) string {
 	return serverTopic + serverID
@@ -53,16 +35,10 @@ type serverCleanupEvent struct {
 func (s *serverService) StartServerConsumer(
 	ctx context.Context,
 ) error {
-	if s.cfg.brokerURI == "" {
+	if s.broker == nil {
 		return nil
 	}
-	consumer, closeConsumer, err := messaging.
-		DeclareAndBindDurableConsumer(
-			ctx, serverExchange,
-			serverTopic+"#",
-			s.cfg.brokerURI,
-			serverCleanupQueue,
-		)
+	consumer, err := s.broker.Consume(ctx, serverExchange)
 	if err != nil {
 		return err
 	}
@@ -72,7 +48,7 @@ func (s *serverService) StartServerConsumer(
 				context.Background(), time.Second,
 			)
 			defer cancel()
-			if err := closeConsumer(closeCtx); err != nil {
+			if err := consumer.Close(closeCtx); err != nil {
 				s.cfg.logger.Error(
 					"failed to close server consumer", "error", err,
 				)
@@ -92,18 +68,18 @@ func (s *serverService) StartServerConsumer(
 			if delivery == nil {
 				continue
 			}
-			if delivery.Message() == nil {
-				_ = delivery.Discard(ctx, nil)
+			if delivery.Body() == nil {
+				_ = delivery.Discard(ctx)
 				continue
 			}
 			event, err := decodeServerCleanup(
-				delivery.Message().GetData(),
+				delivery.Body(),
 			)
 			if err != nil {
 				s.cfg.logger.Error(
 					"invalid server cleanup event",
 					"error", err)
-				_ = delivery.Discard(ctx, nil)
+				_ = delivery.Discard(ctx)
 				continue
 			}
 			workCtx, cancel := context.WithTimeout(
