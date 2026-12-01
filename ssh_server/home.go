@@ -443,7 +443,7 @@ func (m homeModel) signOut(quit bool) (homeModel, tea.Cmd) {
 	}
 	m.state = homeSigningOut
 	return m, func() tea.Msg {
-		_, err := updateSession(m.session.sessionID, m.session.internalAccessToken, m.grpcPort)
+		_, err := updateSession(m.session.sessionID, m.session.internalAccessToken, m.grpcPort, quit)
 		if err != nil {
 			return signOutFailureMsg{err: err}
 		}

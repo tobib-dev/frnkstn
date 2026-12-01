@@ -7,6 +7,8 @@ import (
 	"time"
 
 	sessionsV1 "github.com/tobib-dev/frnkstn-proto/sessions/v1"
+	"github.com/tobib-dev/frnkstn/internal/sshdevice"
+	"google.golang.org/grpc/metadata"
 )
 
 type sessionInfo struct {
@@ -15,8 +17,8 @@ type sessionInfo struct {
 	signedOutAt                             time.Time
 }
 
-func createSession(token githubTokenInfo, userID, grpcPort string) (sessionInfo, error) {
-	if userID == "" {
+func createSession(token githubTokenInfo, userID, grpcPort, fingerprint, secret string) (sessionInfo, error) {
+	if userID == "" && fingerprint == "" {
 		return sessionInfo{}, fmt.Errorf("cannot create session without user ID")
 	}
 	grpcHost := "localhost:" + grpcPort
@@ -29,6 +31,7 @@ func createSession(token githubTokenInfo, userID, grpcPort string) (sessionInfo,
 	ctx, cancel := context.WithTimeout(context.Background(), authRequestTimeout)
 	defer cancel()
 	client := sessionsV1.NewSessionServiceClient(conn)
+	ctx = sshdevice.Context(ctx, fingerprint, secret)
 	resp, err := client.CreateSession(ctx, &sessionsV1.CreateSessionRequest{
 		GithubAccessToken:           token.AccessToken,
 		GithubAccessTokenExpiresAt:  strconv.Itoa(token.ExpiresIn),
@@ -39,7 +42,7 @@ func createSession(token githubTokenInfo, userID, grpcPort string) (sessionInfo,
 		return sessionInfo{}, fmt.Errorf("failed to create session: %w", err)
 	}
 	if resp.SessionId == "" ||
-		resp.UserId != userID ||
+		resp.UserId == "" || (userID != "" && resp.UserId != userID) ||
 		resp.InternalAccessToken == "" ||
 		resp.InternalRefreshToken == "" {
 		return sessionInfo{}, fmt.Errorf("invalid session response")
@@ -95,7 +98,7 @@ func getSession(sessionID string, internalAccessToken bearerToken, grpcPort stri
 	return sessInfo, nil
 }
 
-func updateSession(sessionID string, internalAccessToken bearerToken, grpcPort string) (sessionInfo, error) {
+func updateSession(sessionID string, internalAccessToken bearerToken, grpcPort string, keepDevice bool) (sessionInfo, error) {
 	if sessionID == "" || internalAccessToken.value == "" {
 		return sessionInfo{}, fmt.Errorf("cannot sign out without session ID and access token")
 	}
@@ -109,6 +112,9 @@ func updateSession(sessionID string, internalAccessToken bearerToken, grpcPort s
 	ctx, cancel := context.WithTimeout(context.Background(), authRequestTimeout)
 	defer cancel()
 	ctx = bearerContext(ctx, internalAccessToken)
+	if keepDevice {
+		ctx = metadata.AppendToOutgoingContext(ctx, sshdevice.KeepDevice, "true")
+	}
 	client := sessionsV1.NewSessionServiceClient(conn)
 	resp, err := client.UpdateSession(ctx, &sessionsV1.UpdateSessionRequest{
 		SessionId: sessionID,

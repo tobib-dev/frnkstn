@@ -20,6 +20,7 @@ import (
 	"charm.land/wish/v2/bubbletea"
 	"charm.land/wish/v2/logging"
 	"github.com/charmbracelet/ssh"
+	gossh "golang.org/x/crypto/ssh"
 
 	//"charm.land/wish/elapsed"
 	"github.com/joho/godotenv"
@@ -39,8 +40,9 @@ const (
 )
 
 type config struct {
-	grpcPort   string
-	ghClientID string
+	sshDeviceSecret string
+	grpcPort        string
+	ghClientID      string
 }
 
 func main() {
@@ -59,14 +61,20 @@ func main() {
 	grpcPort := os.Getenv("API_PORT")
 	clientID := os.Getenv("GITHUB_CLIENT_ID")
 
+	deviceSecret := os.Getenv("SSH_DEVICE_SECRET")
+	if deviceSecret != "" && len(deviceSecret) < 32 {
+		log.Fatal("SSH_DEVICE_SECRET must be at least 32 bytes")
+	}
 	cfg := config{
-		grpcPort:   grpcPort,
-		ghClientID: clientID,
+		sshDeviceSecret: deviceSecret,
+		grpcPort:        grpcPort,
+		ghClientID:      clientID,
 	}
 
 	srv, err := wish.NewServer(
 		wish.WithAddress(net.JoinHostPort(host, port)),
 		wish.WithHostKeyPath(".ssh/id_ed25519"),
+		sshAuthentication,
 		wish.WithMiddleware(
 			bubbletea.Middleware(func(s ssh.Session) (tea.Model, []tea.ProgramOption) {
 				return teaHandler(s, cfg)
@@ -110,6 +118,11 @@ func teaHandler(s ssh.Session, cfg config) (tea.Model, []tea.ProgramOption) {
 	}
 	m.signIn = newSignInModel(m.width, m.height, cfg.ghClientID, cfg.grpcPort)
 	m.signIn.banner = fmt.Sprintf(banner, s.User())
+	if key := s.PublicKey(); key != nil && cfg.sshDeviceSecret != "" {
+		m.signIn.sshFingerprint = gossh.FingerprintSHA256(key)
+		m.signIn.sshDeviceSecret = cfg.sshDeviceSecret
+		m.signIn.state = signInLoadingSession
+	}
 	m.home = newHomeModel(m.width, m.height)
 	return m, []tea.ProgramOption{}
 }
@@ -125,6 +138,7 @@ type mainModel struct {
 func (m mainModel) Init() tea.Cmd {
 	return tea.Batch(
 		tea.RequestBackgroundColor,
+		m.signIn.resumeDevice(),
 	)
 }
 
@@ -190,8 +204,10 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.home.session.internalAccessToken.renewal.stop()
 		m.home.messages.subscription.close()
 		welcome := m.signIn.banner
+		fingerprint, secret := m.signIn.sshFingerprint, m.signIn.sshDeviceSecret
 		m.signIn = newSignInModel(m.width, m.height, m.signIn.clientID, m.signIn.grpcPort)
 		m.signIn.banner = welcome
+		m.signIn.sshFingerprint, m.signIn.sshDeviceSecret = fingerprint, secret
 		m.home = newHomeModel(m.width, m.height)
 		m.state = signInView
 		if msg.quit {

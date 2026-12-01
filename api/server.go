@@ -26,11 +26,13 @@ import (
 )
 
 type Config struct {
-	server     GRPCServerConfig
-	db         DBConfig
-	brokerURI  string
-	signingKey string
-	logger     *slog.Logger
+	sshDeviceSecret string
+	server          GRPCServerConfig
+	db              DBConfig
+	brokerURI       string
+	signingKey      string
+	logger          *slog.Logger
+	env             string
 }
 
 type GRPCServerConfig struct {
@@ -44,14 +46,17 @@ type DBConfig struct {
 
 func main() {
 	godotenv.Load("../.env")
+
+	environment := os.Getenv("ENVIRONMENT")
 	logFile := os.Getenv("LOGFILE")
 	jwtKey := os.Getenv("SIGNING_KEY")
 	if len(jwtKey) < 32 {
 		log.Fatal("SIGNING_KEY must be at least 32 bytes")
 	}
-	dbPort := os.Getenv("DB_PORT")
+
 	dbUser := os.Getenv("DB_USER")
 	dbPassword := os.Getenv("DB_PASSWORD")
+	dbUrl := os.Getenv("DB_URL")
 	apiPortString := os.Getenv("API_PORT")
 	queueBrokerURI := os.Getenv("RABBITMQ_BROKER_URI")
 
@@ -60,12 +65,18 @@ func main() {
 		log.Fatalf("failed to parse API Port: %v", err)
 	}
 
+	deviceSecret := os.Getenv("SSH_DEVICE_SECRET")
+	if deviceSecret != "" && len(deviceSecret) < 32 {
+		log.Fatal("SSH_DEVICE_SECRET must be at least 32 bytes")
+	}
 	cfg := Config{
+		sshDeviceSecret: deviceSecret,
 		server: GRPCServerConfig{
 			port: apiPort,
 		},
 		brokerURI:  queueBrokerURI,
 		signingKey: jwtKey,
+		env:        environment,
 	}
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%v", cfg.server.port))
@@ -82,8 +93,6 @@ func main() {
 	defer logfile.Close()
 	cfg.logger = logger
 
-	// Start DB connection pool
-	dbUrl := "localhost:" + dbPort
 	db, err := db.New(dbUrl, dbUser, dbPassword)
 	if err != nil {
 		logger.Error("failed to start Scylla DB session", "error", err)
@@ -136,7 +145,7 @@ func main() {
 	serverV1.RegisterServerServiceServer(server, serverService)
 	moderationsv1.RegisterModerationServiceServer(server, serverService)
 
-	logger.Info("frnkstn started", "port", cfg.server.port, "environment", "dev")
+	logger.Info("frnkstn started", "port", cfg.server.port, "environment", cfg.env)
 	if err := server.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}

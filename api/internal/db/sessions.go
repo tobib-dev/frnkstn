@@ -27,6 +27,7 @@ var sessionMetadata = table.Metadata{
 		"refresh_token_expires_in",
 		"user_id",
 		"signed_out_at",
+		"ssh_fingerprint",
 	},
 	PartKey: []string{"id"},
 }
@@ -34,6 +35,7 @@ var sessionMetadata = table.Metadata{
 var sessionTable = table.New(sessionMetadata)
 
 type Session struct {
+	SSHFingerprint              string `db:"ssh_fingerprint"`
 	ID                          gocql.UUID
 	GitHubAccessToken           string    `db:"access_token"`
 	GitHubAccessTokenExpiresAt  time.Time `db:"expires_in"`
@@ -44,6 +46,7 @@ type Session struct {
 }
 
 type CreateSessionParams struct {
+	SSHFingerprint              string
 	ID                          gocql.UUID
 	UserID                      gocql.UUID
 	GitHubAccessToken           string
@@ -54,6 +57,7 @@ type CreateSessionParams struct {
 
 func (db *DB) CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error) {
 	sess := Session{
+		SSHFingerprint:              arg.SSHFingerprint,
 		UserID:                      arg.UserID,
 		ID:                          arg.ID,
 		GitHubAccessToken:           arg.GitHubAccessToken,
@@ -64,9 +68,10 @@ func (db *DB) CreateSession(ctx context.Context, arg CreateSessionParams) (Sessi
 	batch := db.Session.ContextBatch(ctx, gocql.LoggedBatch)
 
 	sessionInsert := qb.Insert(sessionMetadata.Name).
-		Columns("id", "access_token", "expires_in", "refresh_token", "refresh_token_expires_in", "user_id").
+		Columns("id", "access_token", "expires_in", "refresh_token", "refresh_token_expires_in", "user_id", "ssh_fingerprint").
 		Query(*db.Session)
 	if err := batch.BindMap(sessionInsert, qb.M{
+		"ssh_fingerprint":          sess.SSHFingerprint,
 		"id":                       sess.ID,
 		"access_token":             sess.GitHubAccessToken,
 		"expires_in":               sess.GitHubAccessTokenExpiresAt,

@@ -49,6 +49,15 @@ func (s *SessionService) RefreshSession(
 	if session.UserID != token.UserID || !session.SignedOutAt.IsZero() {
 		return nil, status.Error(codes.Unauthenticated, "session is not active")
 	}
+	if session.SSHFingerprint != "" {
+		owner, err := s.devices.GetSSHDevice(ctx, session.SSHFingerprint)
+		if errors.Is(err, gocql.ErrNotFound) || (err == nil && owner != token.UserID) {
+			return nil, status.Error(codes.Unauthenticated, "SSH key revoked")
+		}
+		if err != nil {
+			return nil, status.Error(codes.Internal, "could not check SSH key")
+		}
+	}
 	if _, err := s.users.GetUserByID(ctx, token.UserID); err != nil {
 		if errors.Is(err, gocql.ErrNotFound) {
 			return nil, status.Error(codes.Unauthenticated, "user no longer exists")

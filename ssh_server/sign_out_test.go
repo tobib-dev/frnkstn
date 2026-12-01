@@ -9,21 +9,27 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	sessionsV1 "github.com/tobib-dev/frnkstn-proto/sessions/v1"
+	"github.com/tobib-dev/frnkstn/internal/sshdevice"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
 type signOutTestServer struct {
 	sessionsV1.UnimplementedSessionServiceServer
-	requests chan *sessionsV1.UpdateSessionRequest
-	fail     bool
+	requests   chan *sessionsV1.UpdateSessionRequest
+	fail       bool
+	keepDevice bool
 }
 
 func (s *signOutTestServer) UpdateSession(
-	_ context.Context,
+	ctx context.Context,
 	req *sessionsV1.UpdateSessionRequest,
 ) (*sessionsV1.UpdateSessionResponse, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	keep := md.Get(sshdevice.KeepDevice)
+	s.keepDevice = len(keep) == 1 && keep[0] == "true"
 	s.requests <- req
 	if s.fail {
 		return nil, status.Error(codes.Unavailable, "unavailable")
@@ -107,6 +113,9 @@ func TestHomeSignOut(t *testing.T) {
 				}
 				result := cmd()
 				req := <-service.requests
+				if service.keepDevice != action.quit {
+					t.Fatal("incorrect device revocation on quit/sign out")
+				}
 				if req.SessionId != "session" {
 					t.Fatalf("incorrect IDs: %v", req)
 				}

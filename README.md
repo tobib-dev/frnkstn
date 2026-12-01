@@ -128,3 +128,34 @@ also needs `SIGNING_KEY` (at least 32 bytes), `DB_PORT`, `DB_USER`, `DB_PASSWORD
 and `RABBITMQ_BROKER_URI`. Set `LOGS_TOKEN` to enable adapter access and
 `GITHUB_CLIENT_ID` for SSH sign-in. The TUI image includes an empty parent
 `.env` file for its startup loader; actual values come from `--env-file`.
+
+### Remembering SSH devices
+
+Set the same `SSH_DEVICE_SECRET` (a random secret of at least 32 bytes) on the
+API and TUI services to enable remembered devices. Keep it separate from
+`SIGNING_KEY`. Without it, GitHub sign-in continues to work on each connection.
+The API and TUI exchange credentials over plaintext gRPC, so keep that connection
+on a trusted private network or behind a TLS proxy.
+
+Connect with an SSH key, for example:
+
+```sh
+ssh -i ~/.ssh/id_ed25519 -p 2222 user@your-host
+```
+
+The first connection requires GitHub OAuth. Once it succeeds, the API stores the
+verified key's SHA-256 fingerprint and account ID in ScyllaDB. Later connections
+with that key sign in automatically, including after server restarts or session
+refresh-token expiry. Clients without a key can use keyboard-interactive SSH
+authentication to reach the GitHub sign-in screen.
+
+**Exit**, `q`, Ctrl+C, and dropped connections keep the device association.
+**Sign out** revokes the current key and ends the session; reconnecting then
+requires GitHub OAuth again. A key already associated with a different account
+cannot be reassigned until its owner signs out. Use separate private keys on
+shared machines when users need separate accounts.
+
+Migration `024_ssh_devices.cql` runs with the existing startup migrations. To
+revoke a lost device administratively, delete its fingerprint from
+`frnkstn.ssh_devices` using CQL. Revocation blocks future key sign-ins and token
+renewals; already-issued access tokens can remain valid for up to 15 minutes.

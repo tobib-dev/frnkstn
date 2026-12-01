@@ -61,18 +61,19 @@ func (i signInItem) Title() string       { return i.FilterValue() }
 func (i signInItem) Description() string { return "" }
 
 type signInModel struct {
-	banner     string
-	clientID   string
-	deviceAuth GHResponse
-	state      signInState
-	list       list.Model
-	authLink   string
-	token      githubTokenInfo
-	grpcPort   string
-	session    sessionInfo
-	lastErr    error
-	username   usernameModel
-	user       userInfo
+	sshFingerprint, sshDeviceSecret string
+	banner                          string
+	clientID                        string
+	deviceAuth                      GHResponse
+	state                           signInState
+	list                            list.Model
+	authLink                        string
+	token                           githubTokenInfo
+	grpcPort                        string
+	session                         sessionInfo
+	lastErr                         error
+	username                        usernameModel
+	user                            userInfo
 }
 
 func newSignInModel(width, height int, clientID, grpcPort string) signInModel {
@@ -166,6 +167,13 @@ func (m signInModel) Update(msg tea.Msg) (signInModel, tea.Cmd) {
 			),
 		}
 		return m.startSession()
+	case deviceSignInMsg:
+		m.user = msg.user
+		m.session = msg.session
+		return m, func() tea.Msg { return SwitchToHomeMsg{} }
+	case deviceUnknownMsg:
+		m.state = signInWithGH
+		return m, nil
 	case signInSessionMsg:
 		m.session = msg.session
 		return m, func() tea.Msg { return SwitchToHomeMsg{} }
@@ -248,7 +256,7 @@ func (m signInModel) view(content string) tea.View {
 func (m signInModel) startSession() (signInModel, tea.Cmd) {
 	m.state = signInLoadingSession
 	return m, func() tea.Msg {
-		session, err := createSession(m.token, m.user.userID, m.grpcPort)
+		session, err := createSession(m.token, m.user.userID, m.grpcPort, m.sshFingerprint, m.sshDeviceSecret)
 		if err != nil {
 			return signInFailureMsg{error: err}
 		}

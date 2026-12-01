@@ -31,16 +31,27 @@ func (s refreshSessionStore) GetSession(_ context.Context, req db.GetSessionPara
 func TestRefreshSession(t *testing.T) {
 	userID, sessionID := gocql.TimeUUID(), gocql.TimeUUID()
 	for _, name := range []string{
-		"valid", "expired", "revoked", "missing", "signed out", "wrong user", "deleted user", "database error",
+		"valid", "expired", "revoked", "missing", "signed out", "wrong user", "deleted user", "database error", "SSH device", "revoked SSH device", "SSH storage error",
 	} {
 		t.Run(name, func(t *testing.T) {
 			token := db.InternalRefreshToken{Token: "refresh", UserID: userID, Expiration: time.Now().Add(time.Hour)}
 			session := refreshSessionStore{session: db.Session{ID: sessionID, UserID: userID}}
 			users := &testUserStore{users: map[gocql.UUID]db.User{userID: {ID: userID}}}
+			devices := &deviceTestStore{user: userID}
 			want := codes.Unauthenticated
 			switch name {
 			case "valid":
 				want = codes.OK
+			case "SSH device":
+				session.session.SSHFingerprint = deviceTestKey
+				want = codes.OK
+			case "revoked SSH device":
+				session.session.SSHFingerprint = deviceTestKey
+				devices.user = gocql.UUID{}
+			case "SSH storage error":
+				session.session.SSHFingerprint = deviceTestKey
+				devices.err = errors.New("offline")
+				want = codes.Internal
 			case "expired":
 				token.Expiration = time.Now().Add(-time.Second)
 			case "revoked":
@@ -58,8 +69,8 @@ func TestRefreshSession(t *testing.T) {
 				want = codes.Internal
 			}
 			service := &SessionService{
-				cfg:   &Config{logger: slog.Default(), signingKey: apiTestSigningKey},
-				store: session, users: users, tokens: &testInternalRefreshTokenStore{token: token},
+				cfg:     &Config{logger: slog.Default(), signingKey: apiTestSigningKey},
+				devices: devices, store: session, users: users, tokens: &testInternalRefreshTokenStore{token: token},
 			}
 			// No bearer token and no GitHub verifier: renewal authenticates independently.
 			response, err := service.RefreshSession(context.Background(), &sessionsV1.RefreshSessionRequest{
