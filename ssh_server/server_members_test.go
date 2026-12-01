@@ -108,8 +108,8 @@ func TestServerMembershipFlow(t *testing.T) {
 	friendsv1.RegisterFriendServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	m := newServersModel("mod", bearerToken{value: "token"}, port)
+	apiAddress := listener.Addr().String()
+	m := newServersModel("mod", bearerToken{value: "token"}, apiAddress)
 	m.busy = false
 	press := func(code rune) tea.Cmd {
 		t.Helper()
@@ -179,7 +179,7 @@ func TestServerMembershipFlow(t *testing.T) {
 }
 
 func TestMemberRequestFailureAllowsRetry(t *testing.T) {
-	m := newServersModel("member", bearerToken{value: "token"}, "port")
+	m := newServersModel("member", bearerToken{value: "token"}, "apiAddress")
 	m.page, m.busy = serverRemoveConfirmation, true
 	m, cmd := m.Update(serverResultMsg{
 		operation: removeMember, err: status.Error(codes.PermissionDenied, "denied"),

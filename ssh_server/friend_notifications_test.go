@@ -48,8 +48,8 @@ func TestAcceptFriendRequestFromNotification(t *testing.T) {
 			friendsv1.RegisterFriendServiceServer(server, service)
 			t.Cleanup(server.Stop)
 			go server.Serve(listener)
-			_, port, _ := net.SplitHostPort(listener.Addr().String())
-			m := newNotificationsModel("recipient", bearerToken{}, port)
+			apiAddress := listener.Addr().String()
+			m := newNotificationsModel("recipient", bearerToken{}, apiAddress)
 			m.loading = false
 			m.items = []notificationItem{{kind: friendNotification, friend: item}}
 			enter := tea.KeyPressMsg{Code: tea.KeyEnter}

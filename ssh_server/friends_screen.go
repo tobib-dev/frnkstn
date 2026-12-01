@@ -66,11 +66,11 @@ func (m friendsModel) Update(msg tea.Msg) (friendsModel, tea.Cmd) {
 	case friendAddedMsg:
 		m.adding, m.add.adding, m.loading = false, false, true
 		m.notice = "Friend request sent to " + result.username
-		return m, fetchPendingFriendRequests(m.add.accessToken, m.add.grpcPort)
+		return m, fetchPendingFriendRequests(m.add.accessToken, m.add.apiAddress)
 	case friendRequestResolvedMsg:
 		m.acting, m.loading, m.selected = false, true, nil
 		m.notice = result.message
-		return m, fetchPendingFriendRequests(m.add.accessToken, m.add.grpcPort)
+		return m, fetchPendingFriendRequests(m.add.accessToken, m.add.apiAddress)
 	case friendRequestFailedMsg:
 		m.acting, m.errorText = false, "Could not update friend request."
 		return m, nil
@@ -111,7 +111,9 @@ func (m friendsModel) Update(msg tea.Msg) (friendsModel, tea.Cmd) {
 				m.acting, m.errorText = true, ""
 				request := m.selected
 				return m, func() tea.Msg {
-					if err := resolveFriendRequest(m.add.userID, m.add.accessToken, m.add.grpcPort, request, option.action); err != nil {
+					if err := resolveFriendRequest(
+						m.add.userID, m.add.accessToken, m.add.apiAddress, request, option.action,
+					); err != nil {
 						return friendRequestFailedMsg{err: err}
 					}
 					return friendRequestResolvedMsg{message: option.message}
@@ -129,7 +131,7 @@ func (m friendsModel) Update(msg tea.Msg) (friendsModel, tea.Cmd) {
 			return m, m.add.input.Focus()
 		case "r":
 			m.loading = true
-			return m, fetchPendingFriendRequests(m.add.accessToken, m.add.grpcPort)
+			return m, fetchPendingFriendRequests(m.add.accessToken, m.add.apiAddress)
 		case "enter":
 			if item, ok := m.list.SelectedItem().(friendsListItem); ok && item.friend.GetStatus() == pendingFriendStatus {
 				m.selected, m.actionCursor = item.friend, 0

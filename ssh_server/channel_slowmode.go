@@ -71,7 +71,7 @@ func (m serversModel) updateSlowMode(msg tea.Msg) (serversModel, tea.Cmd, bool) 
 
 func (m serversModel) setSlowMode(seconds uint32) tea.Cmd {
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + m.grpcPort)
+		conn, err := newGRPCClient(m.apiAddress)
 		if err != nil {
 			return slowModeSavedMsg{err: err}
 		}

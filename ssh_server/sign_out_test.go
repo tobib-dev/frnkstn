@@ -70,7 +70,7 @@ func TestHomeSignOut(t *testing.T) {
 				sessionsV1.RegisterSessionServiceServer(server, service)
 				t.Cleanup(server.Stop)
 				go server.Serve(listener)
-				_, port, _ := net.SplitHostPort(listener.Addr().String())
+				apiAddress := listener.Addr().String()
 				m := mainModel{
 					width:  80,
 					height: 24,
@@ -78,7 +78,7 @@ func TestHomeSignOut(t *testing.T) {
 						80,
 						24,
 						"client",
-						port,
+						apiAddress,
 					),
 					home: newHomeModel(
 						80,
@@ -151,7 +151,7 @@ func TestHomeSignOut(t *testing.T) {
 						done.home.session != (sessionInfo{}) {
 						t.Fatal("successful sign-out did not clear credentials and return to sign-in")
 					}
-					if done.signIn.grpcPort != port || done.signIn.clientID != "client" {
+					if done.signIn.apiAddress != apiAddress || done.signIn.clientID != "client" {
 						t.Fatal("lost sign-in configuration")
 					}
 				}

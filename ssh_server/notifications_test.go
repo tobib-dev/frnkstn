@@ -107,11 +107,11 @@ func TestHomeNotificationsGetAndMarkSeen(t *testing.T) {
 	notificationsv1.RegisterN10NServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
 	m := newHomeModel(80, 24)
 	m.user = userInfo{userID: "user"}
-	m.grpcPort = port
+	m.apiAddress = apiAddress
 	m.list.Select(3)
 	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil || m.state != homeViewingNotifications {
@@ -199,12 +199,12 @@ func TestMessageNotificationCanBeIgnoredOrOpenConversation(t *testing.T) {
 	notificationsv1.RegisterN10NServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
 	m := newHomeModel(80, 24)
 	m.user = userInfo{userID: "user"}
-	m.grpcPort = port
-	m.messages = newMessagesModel(80, 24, "user", bearerToken{}, port)
+	m.apiAddress = apiAddress
+	m.messages = newMessagesModel(80, 24, "user", bearerToken{}, apiAddress)
 	m.messages, _ = m.messages.Update(messageFriendsLoadedMsg{items: []*friendsv1.GetFriendsItem{{
 		UserId: "user", FriendshipId: "friendship", FriendId: "friend", Status: "accepted",
 	}}})

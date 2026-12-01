@@ -21,7 +21,7 @@ type mentionMembersMsg struct {
 func (m serversModel) loadMentionMembers() tea.Cmd {
 	return func() tea.Msg {
 		result := mentionMembersMsg{serverID: m.item.GetServerId()}
-		conn, err := newGRPCClient("localhost:" + m.grpcPort)
+		conn, err := newGRPCClient(m.apiAddress)
 		if err != nil {
 			result.err = err
 			return result

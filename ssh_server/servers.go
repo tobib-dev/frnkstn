@@ -106,40 +106,40 @@ type serversModel struct {
 	mentionSelected int
 	mentionStart    int
 
-	userID, grpcPort string
-	accessToken      bearerToken
-	page             serversPage
-	items            []*serversv1.UserServerItem
-	selected         int
-	item             *serversv1.ServerItem
-	name, bio        textinput.Model
-	input            textinput.Model
-	members          []*serversv1.MemberItem
-	memberSelected   int
-	mods             []*serversv1.ModItem
-	modSelected      int
-	mod              *serversv1.ModItem
-	channels         []*serversv1.ChannelItem
-	channelSelected  int
-	messages         []*serversv1.MessageItem
-	threads          []*serversv1.ThreadItem
-	threadMessages   []*serversv1.ThreadItem
-	threadID         string
-	threadSelected   int
-	composeThreadID  string
-	creatingThread   bool
-	messageSelected  int
-	nextPageToken    string
-	messageInput     messageComposer
-	friends          []*friendsv1.GetFriendsItem
-	friendSelected   int
-	notice           string
-	focusBio         bool
-	busy             bool
-	errorText        string
+	userID, apiAddress string
+	accessToken        bearerToken
+	page               serversPage
+	items              []*serversv1.UserServerItem
+	selected           int
+	item               *serversv1.ServerItem
+	name, bio          textinput.Model
+	input              textinput.Model
+	members            []*serversv1.MemberItem
+	memberSelected     int
+	mods               []*serversv1.ModItem
+	modSelected        int
+	mod                *serversv1.ModItem
+	channels           []*serversv1.ChannelItem
+	channelSelected    int
+	messages           []*serversv1.MessageItem
+	threads            []*serversv1.ThreadItem
+	threadMessages     []*serversv1.ThreadItem
+	threadID           string
+	threadSelected     int
+	composeThreadID    string
+	creatingThread     bool
+	messageSelected    int
+	nextPageToken      string
+	messageInput       messageComposer
+	friends            []*friendsv1.GetFriendsItem
+	friendSelected     int
+	notice             string
+	focusBio           bool
+	busy               bool
+	errorText          string
 }
 
-func newServersModel(userID string, accessToken bearerToken, grpcPort string) serversModel {
+func newServersModel(userID string, accessToken bearerToken, apiAddress string) serversModel {
 	name, bio := textinput.New(), textinput.New()
 	input := textinput.New()
 	input.SetVirtualCursor(true)
@@ -148,7 +148,7 @@ func newServersModel(userID string, accessToken bearerToken, grpcPort string) se
 	name.SetVirtualCursor(true)
 	bio.SetVirtualCursor(true)
 	return serversModel{
-		userID: userID, accessToken: accessToken, grpcPort: grpcPort,
+		userID: userID, accessToken: accessToken, apiAddress: apiAddress,
 		name: name, bio: bio, input: input, messageInput: messageInput, busy: true,
 	}
 }
@@ -156,7 +156,7 @@ func newServersModel(userID string, accessToken bearerToken, grpcPort string) se
 func (m serversModel) request(operation serverOperation, item *serversv1.ServerItem) tea.Cmd {
 	return func() tea.Msg {
 		result := serverResultMsg{operation: operation}
-		conn, err := newGRPCClient("localhost:" + m.grpcPort)
+		conn, err := newGRPCClient(m.apiAddress)
 		if err != nil {
 			result.err = err
 			return result

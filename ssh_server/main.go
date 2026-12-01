@@ -41,7 +41,7 @@ const (
 
 type config struct {
 	sshDeviceSecret string
-	grpcPort        string
+	apiAddress      string
 	ghClientID      string
 }
 
@@ -58,7 +58,10 @@ func main() {
 	banner = string(bannerBytes)
 
 	port := os.Getenv("TUI_PORT")
-	grpcPort := os.Getenv("API_PORT")
+	apiAddress := os.Getenv("API_ADDRESS")
+	if apiAddress == "" {
+		log.Fatal("API_ADDRESS must be set to the API host:port")
+	}
 	clientID := os.Getenv("GITHUB_CLIENT_ID")
 
 	deviceSecret := os.Getenv("SSH_DEVICE_SECRET")
@@ -67,7 +70,7 @@ func main() {
 	}
 	cfg := config{
 		sshDeviceSecret: deviceSecret,
-		grpcPort:        grpcPort,
+		apiAddress:      apiAddress,
 		ghClientID:      clientID,
 	}
 
@@ -116,7 +119,7 @@ func teaHandler(s ssh.Session, cfg config) (tea.Model, []tea.ProgramOption) {
 		height: pty.Window.Height,
 		cfg:    cfg,
 	}
-	m.signIn = newSignInModel(m.width, m.height, cfg.ghClientID, cfg.grpcPort)
+	m.signIn = newSignInModel(m.width, m.height, cfg.ghClientID, cfg.apiAddress)
 	m.signIn.banner = fmt.Sprintf(banner, s.User())
 	if key := s.PublicKey(); key != nil && cfg.sshDeviceSecret != "" {
 		m.signIn.sshFingerprint = gossh.FingerprintSHA256(key)
@@ -173,21 +176,21 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = homeView
 		m.home.session = m.signIn.session
 		m.home.user = m.signIn.user
-		m.home.grpcPort = m.signIn.grpcPort
+		m.home.apiAddress = m.signIn.apiAddress
 		m.home.messages = newMessagesModel(
 			m.width,
 			m.height,
 			m.home.user.userID,
 			m.home.session.internalAccessToken,
-			m.home.grpcPort,
+			m.home.apiAddress,
 		)
 		m.home.messages.loadingFriends = true
 		m.home.notificationPolling = true
 		return m, tea.Batch(
 			m.home.list.NewStatusMessage("Sign in successful"),
-			fetchMessagesByUser(m.home.session.internalAccessToken, m.home.grpcPort),
-			fetchMessageFriends(m.home.session.internalAccessToken, m.home.grpcPort),
-			pollNotifications(m.home.session.internalAccessToken, m.home.grpcPort),
+			fetchMessagesByUser(m.home.session.internalAccessToken, m.home.apiAddress),
+			fetchMessageFriends(m.home.session.internalAccessToken, m.home.apiAddress),
+			pollNotifications(m.home.session.internalAccessToken, m.home.apiAddress),
 			checkSession(m.home.session.internalAccessToken.renewal),
 		)
 
@@ -205,7 +208,7 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.home.messages.subscription.close()
 		welcome := m.signIn.banner
 		fingerprint, secret := m.signIn.sshFingerprint, m.signIn.sshDeviceSecret
-		m.signIn = newSignInModel(m.width, m.height, m.signIn.clientID, m.signIn.grpcPort)
+		m.signIn = newSignInModel(m.width, m.height, m.signIn.clientID, m.signIn.apiAddress)
 		m.signIn.banner = welcome
 		m.signIn.sshFingerprint, m.signIn.sshDeviceSecret = fingerprint, secret
 		m.home = newHomeModel(m.width, m.height)

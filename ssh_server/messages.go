@@ -136,29 +136,29 @@ func (i messageFriendItem) receiverID() string {
 type messagesModel struct {
 	width, height, historyScroll int
 
-	list, friends    list.Model
-	input            messageComposer
-	state            messagesState
-	userID, grpcPort string
-	accessToken      bearerToken
-	loading          bool
-	loadingFriends   bool
-	selectedFriend   *friendsv1.GetFriendsItem
-	selectedDM       *dmsv1.DirectMessageMetadata
-	conversation     []*dmsv1.DirectMessageItem
-	subscription     *messageSubscription
-	metadata         []*dmsv1.DirectMessageMetadata
-	friendNames      map[string]string
-	friendsByDM      map[string]*friendsv1.GetFriendsItem
-	sending          bool
-	errorText        string
+	list, friends      list.Model
+	input              messageComposer
+	state              messagesState
+	userID, apiAddress string
+	accessToken        bearerToken
+	loading            bool
+	loadingFriends     bool
+	selectedFriend     *friendsv1.GetFriendsItem
+	selectedDM         *dmsv1.DirectMessageMetadata
+	conversation       []*dmsv1.DirectMessageItem
+	subscription       *messageSubscription
+	metadata           []*dmsv1.DirectMessageMetadata
+	friendNames        map[string]string
+	friendsByDM        map[string]*friendsv1.GetFriendsItem
+	sending            bool
+	errorText          string
 }
 
 func newMessagesModel(
 	width, height int,
 	userID string,
 	accessToken bearerToken,
-	grpcPort string,
+	apiAddress string,
 ) messagesModel {
 	delegate := list.NewDefaultDelegate()
 	messages := list.New([]list.Item{newMessageItem{}}, delegate, width, height)
@@ -174,7 +174,7 @@ func newMessagesModel(
 		input:       input,
 		userID:      userID,
 		accessToken: accessToken,
-		grpcPort:    grpcPort,
+		apiAddress:  apiAddress,
 		loading:     true,
 		friendNames: make(
 			map[string]string,
@@ -253,7 +253,7 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 		m.input.Reset()
 		m.loading = true
 		m.errorText = "Message sent."
-		return m, fetchMessagesByUser(m.accessToken, m.grpcPort)
+		return m, fetchMessagesByUser(m.accessToken, m.apiAddress)
 	case messageSendFailedMsg:
 		if msg.ongoing {
 			if m.isViewing(msg.dmID) {
@@ -276,12 +276,12 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 		return m, markMessagesRead(
 			m.userID,
 			m.accessToken,
-			m.grpcPort,
+			m.apiAddress,
 			msg.dmID,
 			msg.items,
 			startMessageStream(
 				m.accessToken,
-				m.grpcPort,
+				m.apiAddress,
 				m.selectedDM,
 			),
 		)
@@ -311,7 +311,7 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 		return m, markMessagesRead(
 			m.userID,
 			m.accessToken,
-			m.grpcPort,
+			m.apiAddress,
 			msg.dmID,
 			[]*dmsv1.DirectMessageItem{
 				msg.item,
@@ -346,7 +346,7 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 				m.state = messagesChoosingFriend
 				m.loadingFriends = true
 				m.errorText = ""
-				return m, fetchMessageFriends(m.accessToken, m.grpcPort)
+				return m, fetchMessageFriends(m.accessToken, m.apiAddress)
 			}
 			if item, ok := m.list.SelectedItem().(directMessageListItem); ok {
 				return m.openConversation(item.metadata)
@@ -395,7 +395,7 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 				m.state = messagesSending
 				m.errorText = ""
 				m.input.Blur()
-				return m, sendDirectMessage(m.userID, m.accessToken, m.grpcPort, friend, content, false)
+				return m, sendDirectMessage(m.userID, m.accessToken, m.apiAddress, friend, content, false)
 			}
 		}
 		var cmd tea.Cmd
@@ -434,7 +434,7 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 				m.sending = true
 				m.errorText = ""
 				m.input.Blur()
-				return m, sendDirectMessage(m.userID, m.accessToken, m.grpcPort, friend, content, true)
+				return m, sendDirectMessage(m.userID, m.accessToken, m.apiAddress, friend, content, true)
 			}
 		}
 		var cmd tea.Cmd
@@ -540,7 +540,7 @@ func (m messagesModel) openConversation(metadata *dmsv1.DirectMessageMetadata) (
 	m.errorText = ""
 	m.input.Reset()
 	m.input.Focus()
-	return m, fetchConversation(metadata.GetDmId(), m.accessToken, m.grpcPort)
+	return m, fetchConversation(metadata.GetDmId(), m.accessToken, m.apiAddress)
 }
 
 func (m *messagesModel) setMessageItems() tea.Cmd {
@@ -569,9 +569,9 @@ func (m *messagesModel) setLastMessageTime(dmID string, cursor time.Time) {
 	}
 }
 
-func fetchMessagesByUser(accessToken bearerToken, grpcPort string) tea.Cmd {
+func fetchMessagesByUser(accessToken bearerToken, apiAddress string) tea.Cmd {
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return messagesLoadFailedMsg{err: err}
 		}
@@ -587,9 +587,9 @@ func fetchMessagesByUser(accessToken bearerToken, grpcPort string) tea.Cmd {
 	}
 }
 
-func fetchMessageFriends(accessToken bearerToken, grpcPort string) tea.Cmd {
+func fetchMessageFriends(accessToken bearerToken, apiAddress string) tea.Cmd {
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return messageFriendsLoadFailedMsg{err: err}
 		}
@@ -608,7 +608,7 @@ func fetchMessageFriends(accessToken bearerToken, grpcPort string) tea.Cmd {
 func sendDirectMessage(
 	userID string,
 	accessToken bearerToken,
-	grpcPort string,
+	apiAddress string,
 	friend *friendsv1.GetFriendsItem,
 	content string,
 	ongoing bool,
@@ -621,7 +621,7 @@ func sendDirectMessage(
 		if friend.GetUserId() != userID {
 			receiverID = friend.GetUserId()
 		}
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return messageSendFailedMsg{dmID: friend.GetFriendshipId(), err: err, ongoing: ongoing}
 		}
@@ -658,10 +658,10 @@ func sendDirectMessage(
 	}
 }
 
-func fetchConversation(dmID string, accessToken bearerToken, grpcPort string) tea.Cmd {
+func fetchConversation(dmID string, accessToken bearerToken, apiAddress string) tea.Cmd {
 	return func() tea.Msg {
 		cursor := time.Now()
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return conversationLoadFailedMsg{dmID: dmID, err: err}
 		}
@@ -687,7 +687,7 @@ func fetchConversation(dmID string, accessToken bearerToken, grpcPort string) te
 func markMessagesRead(
 	userID string,
 	accessToken bearerToken,
-	grpcPort, dmID string,
+	apiAddress, dmID string,
 	items []*dmsv1.DirectMessageItem,
 	next tea.Cmd,
 ) tea.Cmd {
@@ -701,7 +701,7 @@ func markMessagesRead(
 		return next
 	}
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			log.Error("failed to mark displayed messages read", "error", err)
 			return runNextMessage(next)
@@ -729,7 +729,7 @@ func runNextMessage(next tea.Cmd) tea.Msg {
 
 func startMessageStream(
 	accessToken bearerToken,
-	grpcPort string,
+	apiAddress string,
 	metadata *dmsv1.DirectMessageMetadata,
 ) tea.Cmd {
 	return func() tea.Msg {
@@ -744,7 +744,7 @@ func startMessageStream(
 		if err := msgTime.CheckValid(); err != nil {
 			return messageStreamFailedMsg{dmID: dmID, err: fmt.Errorf("invalid last message time: %w", err)}
 		}
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return messageStreamFailedMsg{dmID: dmID, err: err}
 		}

@@ -94,8 +94,8 @@ func TestServerModeratorFlow(t *testing.T) {
 	serversv1.RegisterServerServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	m := newServersModel("owner", bearerToken{value: "token"}, port)
+	apiAddress := listener.Addr().String()
+	m := newServersModel("owner", bearerToken{value: "token"}, apiAddress)
 	m.busy, m.page = false, serverDetails
 	m.item = &serversv1.ServerItem{ServerId: "server", ServerName: "Shared", Owner: "owner"}
 	press := func(code rune) tea.Cmd {

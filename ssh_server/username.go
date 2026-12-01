@@ -14,20 +14,20 @@ type usernameFailedMsg struct{ err error }
 type usernameModel struct {
 	input      textinput.Model
 	nameInput  textinput.Model
-	grpcPort   string
+	apiAddress string
 	identity   github.User
 	submitting bool
 	errorText  string
 }
 
-func newUsernameModel(grpcPort string, identity github.User) usernameModel {
+func newUsernameModel(apiAddress string, identity github.User) usernameModel {
 	input := textinput.New()
 	input.Prompt = "enter username: "
 	input.SetVirtualCursor(true)
 	nameInput := textinput.New()
 	nameInput.Prompt = "enter name: "
 	nameInput.SetVirtualCursor(true)
-	return usernameModel{nameInput: nameInput, input: input, grpcPort: grpcPort, identity: identity}
+	return usernameModel{nameInput: nameInput, input: input, apiAddress: apiAddress, identity: identity}
 }
 
 func (m usernameModel) Update(msg tea.Msg) (usernameModel, tea.Cmd) {
@@ -75,7 +75,7 @@ func (m usernameModel) Update(msg tea.Msg) (usernameModel, tea.Cmd) {
 			m.input.Blur()
 			m.nameInput.Blur()
 			return m, func() tea.Msg {
-				userID, err := createUser(name, username, m.identity, m.grpcPort)
+				userID, err := createUser(name, username, m.identity, m.apiAddress)
 				if err != nil {
 					return usernameFailedMsg{err: err}
 				}

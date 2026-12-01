@@ -23,14 +23,14 @@ func (m signInModel) resumeDevice() tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		session, err := createSession(githubTokenInfo{}, "", m.grpcPort, m.sshFingerprint, m.sshDeviceSecret)
+		session, err := createSession(githubTokenInfo{}, "", m.apiAddress, m.sshFingerprint, m.sshDeviceSecret)
 		if status.Code(err) == codes.Unauthenticated || status.Code(err) == codes.NotFound {
 			return deviceUnknownMsg{}
 		}
 		if err != nil {
 			return signInFailureMsg{error: err}
 		}
-		conn, err := newGRPCClient("localhost:" + m.grpcPort)
+		conn, err := newGRPCClient(m.apiAddress)
 		if err != nil {
 			return signInFailureMsg{error: err}
 		}

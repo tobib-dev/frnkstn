@@ -81,23 +81,23 @@ const (
 )
 
 type notificationsModel struct {
-	userID, grpcPort string
-	accessToken      bearerToken
-	items            []notificationItem
-	cursor           int
-	selected         int
-	actionCursor     int
-	loading          bool
-	updating         bool
-	invitesOnly      bool
-	errorText        string
+	userID, apiAddress string
+	accessToken        bearerToken
+	items              []notificationItem
+	cursor             int
+	selected           int
+	actionCursor       int
+	loading            bool
+	updating           bool
+	invitesOnly        bool
+	errorText          string
 }
 
-func newNotificationsModel(userID string, accessToken bearerToken, grpcPort string) notificationsModel {
+func newNotificationsModel(userID string, accessToken bearerToken, apiAddress string) notificationsModel {
 	return notificationsModel{
 		userID:      userID,
 		accessToken: accessToken,
-		grpcPort:    grpcPort,
+		apiAddress:  apiAddress,
 		selected:    -1,
 		loading:     true,
 	}
@@ -196,11 +196,11 @@ func (m notificationsModel) updateSelected(msg tea.Msg) (notificationsModel, tea
 		}
 		m.updating, m.errorText = true, ""
 		if action == acceptNotificationFriend {
-			return m, acceptFriendNotification(m.userID, m.accessToken, m.grpcPort, m.selected, m.items[m.selected])
+			return m, acceptFriendNotification(m.userID, m.accessToken, m.apiAddress, m.selected, m.items[m.selected])
 		}
 		return m, updateNotification(
 			m.accessToken,
-			m.grpcPort,
+			m.apiAddress,
 			m.selected,
 			m.items[m.selected],
 			action == enterNotificationConversation,
@@ -284,9 +284,9 @@ func (m notificationsModel) View() string {
 
 const notificationPollInterval = 5 * time.Second
 
-func pollNotifications(accessToken bearerToken, grpcPort string) tea.Cmd {
+func pollNotifications(accessToken bearerToken, apiAddress string) tea.Cmd {
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return notificationsPollFailedMsg{err: err}
 		}
@@ -342,13 +342,13 @@ func scheduleNotificationPoll() tea.Cmd {
 
 func updateNotification(
 	accessToken bearerToken,
-	grpcPort string,
+	apiAddress string,
 	index int,
 	item notificationItem,
 	enterConversation bool,
 ) tea.Cmd {
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return notificationUpdateFailedMsg{err: err}
 		}

@@ -139,11 +139,11 @@ func TestMessagesOptionLoadsMetadataAndStartsMessage(t *testing.T) {
 	friendsv1.RegisterFriendServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
 	home := newHomeModel(80, 24)
 	home.user = userInfo{userID: "user"}
-	home.grpcPort = port
+	home.apiAddress = apiAddress
 	home.list.Select(0)
 	home, cmd := home.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil || home.state != homeViewingMessages {
@@ -221,9 +221,9 @@ func TestOpeningConversationDisplaysHistoryAndIncomingMessage(t *testing.T) {
 	dmsv1.RegisterDMServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
-	model := newMessagesModel(80, 24, "user", bearerToken{}, port)
+	model := newMessagesModel(80, 24, "user", bearerToken{}, apiAddress)
 	model, _ = model.Update(messageFriendsLoadedMsg{items: []*friendsv1.GetFriendsItem{{
 		UserId: "user", FriendshipId: "friendship", FriendId: "friend", FriendUsername: "bob", Status: "accepted",
 	}}})

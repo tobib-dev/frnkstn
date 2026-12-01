@@ -15,13 +15,13 @@ type accountDeletedMsg struct{}
 type accountDeleteFailedMsg struct{ err error }
 
 type profileModel struct {
-	name, username   textinput.Model
-	userID, grpcPort string
-	accessToken      bearerToken
-	saving           bool
-	confirmDelete    bool
-	deleting         bool
-	errorText        string
+	name, username     textinput.Model
+	userID, apiAddress string
+	accessToken        bearerToken
+	saving             bool
+	confirmDelete      bool
+	deleting           bool
+	errorText          string
 }
 
 func (m profileModel) focusName() (profileModel, tea.Cmd) {
@@ -36,7 +36,7 @@ func (m profileModel) focusUsername() (profileModel, tea.Cmd) {
 	return m, cmd
 }
 
-func newProfileModel(user userInfo, accessToken bearerToken, grpcPort string) profileModel {
+func newProfileModel(user userInfo, accessToken bearerToken, apiAddress string) profileModel {
 	name, username := textinput.New(), textinput.New()
 	name.Prompt, username.Prompt = "Name: ", "Username: "
 	name.SetVirtualCursor(true)
@@ -48,7 +48,7 @@ func newProfileModel(user userInfo, accessToken bearerToken, grpcPort string) pr
 		username:    username,
 		userID:      user.userID,
 		accessToken: accessToken,
-		grpcPort:    grpcPort,
+		apiAddress:  apiAddress,
 	}
 }
 
@@ -80,7 +80,7 @@ func (m profileModel) Update(msg tea.Msg) (profileModel, tea.Cmd) {
 				m.confirmDelete = false
 				m.deleting = true
 				return m, func() tea.Msg {
-					if err := deleteUser(m.accessToken, m.grpcPort); err != nil {
+					if err := deleteUser(m.accessToken, m.apiAddress); err != nil {
 						return accountDeleteFailedMsg{err: err}
 					}
 					return accountDeletedMsg{}
@@ -130,7 +130,7 @@ func (m profileModel) Update(msg tea.Msg) (profileModel, tea.Cmd) {
 						username: username,
 					},
 					m.accessToken,
-					m.grpcPort,
+					m.apiAddress,
 				)
 				if err != nil {
 					return profileFailedMsg{err: err}

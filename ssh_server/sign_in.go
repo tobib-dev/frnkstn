@@ -69,19 +69,19 @@ type signInModel struct {
 	list                            list.Model
 	authLink                        string
 	token                           githubTokenInfo
-	grpcPort                        string
+	apiAddress                      string
 	session                         sessionInfo
 	lastErr                         error
 	username                        usernameModel
 	user                            userInfo
 }
 
-func newSignInModel(width, height int, clientID, grpcPort string) signInModel {
+func newSignInModel(width, height int, clientID, apiAddress string) signInModel {
 	delegate := list.NewDefaultDelegate()
 	delegate.ShowDescription = false
 	l := list.New(signInItems(), delegate, width, height)
 	l.Title = "Sign in"
-	return signInModel{state: signInWithGH, list: l, clientID: clientID, grpcPort: grpcPort}
+	return signInModel{state: signInWithGH, list: l, clientID: clientID, apiAddress: apiAddress}
 }
 
 func signInItems() []list.Item {
@@ -137,7 +137,7 @@ func (m signInModel) Update(msg tea.Msg) (signInModel, tea.Cmd) {
 			if err != nil {
 				return signInFailureMsg{error: err}
 			}
-			user, err := getUser(identity.ID, m.grpcPort)
+			user, err := getUser(identity.ID, m.apiAddress)
 			if status.Code(err) == codes.NotFound {
 				return signInNewUserMsg{identity: identity}
 			}
@@ -148,7 +148,7 @@ func (m signInModel) Update(msg tea.Msg) (signInModel, tea.Cmd) {
 		}
 	case signInNewUserMsg:
 		m.state = signInUsername
-		m.username = newUsernameModel(m.grpcPort, msg.identity)
+		m.username = newUsernameModel(m.apiAddress, msg.identity)
 		return m, m.username.nameInput.Focus()
 	case signInUserMsg:
 		m.user = msg.user
@@ -256,7 +256,7 @@ func (m signInModel) view(content string) tea.View {
 func (m signInModel) startSession() (signInModel, tea.Cmd) {
 	m.state = signInLoadingSession
 	return m, func() tea.Msg {
-		session, err := createSession(m.token, m.user.userID, m.grpcPort, m.sshFingerprint, m.sshDeviceSecret)
+		session, err := createSession(m.token, m.user.userID, m.apiAddress, m.sshFingerprint, m.sshDeviceSecret)
 		if err != nil {
 			return signInFailureMsg{error: err}
 		}

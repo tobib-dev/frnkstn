@@ -82,11 +82,8 @@ func TestNewUserCreatesAccountBeforeHome(t *testing.T) {
 	sessionsV1.RegisterSessionServiceServer(server, users)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, err := net.SplitHostPort(listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := newSignInModel(80, 24, "client", port)
+	apiAddress := listener.Addr().String()
+	m := newSignInModel(80, 24, "client", apiAddress)
 	m, cmd := m.Update(signInSuccessMsg{token: githubTokenInfo{AccessToken: "test-token"}})
 	m, _ = m.Update(cmd())
 	if !reflect.DeepEqual(users.calls, []string{"get user"}) {

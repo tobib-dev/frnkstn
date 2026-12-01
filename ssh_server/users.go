@@ -17,10 +17,10 @@ type userInfo struct {
 }
 
 // getUser fetches the local account linked to a GitHub identity.
-func getUser(githubID int64, grpcPort string) (userInfo, error) {
+func getUser(githubID int64, apiAddress string) (userInfo, error) {
 	log.Info("getUser", "github_id", githubID)
 
-	conn, err := newGRPCClient("localhost:" + grpcPort)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return userInfo{}, err
 	}
@@ -47,9 +47,9 @@ func getUser(githubID int64, grpcPort string) (userInfo, error) {
 	return userInfo{userID: response.UserId, name: response.Name, username: response.Username}, nil
 }
 
-func createUser(name, username string, identity github.User, grpcPort string) (string, error) {
+func createUser(name, username string, identity github.User, apiAddress string) (string, error) {
 	log.Info("creating user", "github_user_id", identity)
-	conn, err := newGRPCClient("localhost:" + grpcPort)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return "", err
 	}
@@ -88,11 +88,11 @@ func getGitHubUser(accessToken string) (github.User, error) {
 	return github.GetUser(ctx, accessToken)
 }
 
-func updateUser(user userInfo, accessToken bearerToken, grpcPort string) (userInfo, error) {
+func updateUser(user userInfo, accessToken bearerToken, apiAddress string) (userInfo, error) {
 	if user.userID == "" {
 		return userInfo{}, fmt.Errorf("cannot update profile without user ID")
 	}
-	conn, err := newGRPCClient("localhost:" + grpcPort)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return userInfo{}, err
 	}
@@ -118,11 +118,11 @@ func updateUser(user userInfo, accessToken bearerToken, grpcPort string) (userIn
 	return userInfo{userID: response.UserId, name: response.Name, username: response.Username}, nil
 }
 
-func deleteUser(accessToken bearerToken, grpcPort string) error {
+func deleteUser(accessToken bearerToken, apiAddress string) error {
 	if accessToken.value == "" {
 		return fmt.Errorf("cannot delete account without access token")
 	}
-	conn, err := newGRPCClient("localhost:" + grpcPort)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return err
 	}

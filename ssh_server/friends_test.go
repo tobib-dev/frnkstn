@@ -110,11 +110,11 @@ func TestHomeAddFriend(t *testing.T) {
 			usersv1.RegisterUserServiceServer(server, service)
 			t.Cleanup(server.Stop)
 			go server.Serve(listener)
-			_, port, _ := net.SplitHostPort(listener.Addr().String())
+			apiAddress := listener.Addr().String()
 
 			m := newHomeModel(80, 24)
 			m.user = userInfo{userID: "user"}
-			m.grpcPort = port
+			m.apiAddress = apiAddress
 			m.list.Select(2)
 			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if m.state != homeAddingFriend || !strings.Contains(m.View().Content, "Friends") {
@@ -162,10 +162,10 @@ func TestFriendsDisplaysAcceptedAndPendingRequests(t *testing.T) {
 	friendsv1.RegisterFriendServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
-	model := newFriendsModel(80, 32, "user", bearerToken{}, port)
-	msg := fetchPendingFriendRequests(bearerToken{value: "user"}, port)()
+	model := newFriendsModel(80, 32, "user", bearerToken{}, apiAddress)
+	msg := fetchPendingFriendRequests(bearerToken{value: "user"}, apiAddress)()
 	model, _ = model.Update(msg)
 	view := model.View()
 	if model.loading ||
@@ -194,7 +194,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 	friendsv1.RegisterFriendServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
 	tests := []struct {
 		name, requester, wantAction string
@@ -237,7 +237,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 			service.action = ""
 			m := newHomeModel(80, 24)
 			m.state = homeAddingFriend
-			m.friends = newFriendsModel(80, 24, "user", bearerToken{}, port)
+			m.friends = newFriendsModel(80, 24, "user", bearerToken{}, apiAddress)
 
 			friendID := "user"
 			if test.requester == "user" {
@@ -277,7 +277,7 @@ func TestSelectAndResolveUnrespondedRequest(t *testing.T) {
 
 	m := newHomeModel(80, 24)
 	m.state = homeAddingFriend
-	m.friends = newFriendsModel(80, 24, "user", bearerToken{}, port)
+	m.friends = newFriendsModel(80, 24, "user", bearerToken{}, apiAddress)
 	m.friends.selected = &friendsv1.GetFriendsItem{UserId: "user"}
 	m.friends.actionCursor = 1
 	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})

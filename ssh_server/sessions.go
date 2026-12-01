@@ -17,12 +17,13 @@ type sessionInfo struct {
 	signedOutAt                             time.Time
 }
 
-func createSession(token githubTokenInfo, userID, grpcPort, fingerprint, secret string) (sessionInfo, error) {
+func createSession(
+	token githubTokenInfo, userID, apiAddress, fingerprint, secret string,
+) (sessionInfo, error) {
 	if userID == "" && fingerprint == "" {
 		return sessionInfo{}, fmt.Errorf("cannot create session without user ID")
 	}
-	grpcHost := "localhost:" + grpcPort
-	conn, err := newGRPCClient(grpcHost)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return sessionInfo{}, fmt.Errorf("failed to connect to grpc server: %w", err)
 	}
@@ -65,9 +66,8 @@ func createSession(token githubTokenInfo, userID, grpcPort, fingerprint, secret 
 	return sessInfo, nil
 }
 
-func getSession(sessionID string, internalAccessToken bearerToken, grpcPort string) (sessionInfo, error) {
-	grpcHost := "localhost:" + grpcPort
-	conn, err := newGRPCClient(grpcHost)
+func getSession(sessionID string, internalAccessToken bearerToken, apiAddress string) (sessionInfo, error) {
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return sessionInfo{}, fmt.Errorf("failed to connect to grpc server: %w", err)
 	}
@@ -98,12 +98,13 @@ func getSession(sessionID string, internalAccessToken bearerToken, grpcPort stri
 	return sessInfo, nil
 }
 
-func updateSession(sessionID string, internalAccessToken bearerToken, grpcPort string, keepDevice bool) (sessionInfo, error) {
+func updateSession(
+	sessionID string, internalAccessToken bearerToken, apiAddress string, keepDevice bool,
+) (sessionInfo, error) {
 	if sessionID == "" || internalAccessToken.value == "" {
 		return sessionInfo{}, fmt.Errorf("cannot sign out without session ID and access token")
 	}
-	grpcHost := "localhost:" + grpcPort
-	conn, err := newGRPCClient(grpcHost)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return sessionInfo{}, fmt.Errorf("failed to connect to grpc server: %w", err)
 	}

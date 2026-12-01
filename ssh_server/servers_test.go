@@ -130,11 +130,11 @@ func TestHomeServerFlow(t *testing.T) {
 	friendsv1.RegisterFriendServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 	m := newHomeModel(80, 24)
-	m.user.userID, m.session.internalAccessToken, m.grpcPort = "owner", bearerToken{
+	m.user.userID, m.session.internalAccessToken, m.apiAddress = "owner", bearerToken{
 		value: "internal-token",
-	}, port
+	}, apiAddress
 	m.list.Select(1)
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
@@ -195,9 +195,9 @@ func TestServerInviteSelectsAcceptedFriend(t *testing.T) {
 	friendsv1.RegisterFriendServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	apiAddress := listener.Addr().String()
 
-	m := newServersModel("owner", bearerToken{value: "token"}, port)
+	m := newServersModel("owner", bearerToken{value: "token"}, apiAddress)
 	m.busy, m.page = false, serverDetails
 	m.item = &serversv1.ServerItem{ServerId: "server", ServerName: "Server"}
 	m, cmd := m.Update(tea.KeyPressMsg{Code: 'i', Text: "i"})
@@ -219,7 +219,7 @@ func TestServerInviteSelectsAcceptedFriend(t *testing.T) {
 }
 
 func TestServerActionsAndErrors(t *testing.T) {
-	m := newServersModel("member", bearerToken{value: "token"}, "port")
+	m := newServersModel("member", bearerToken{value: "token"}, "apiAddress")
 	m.busy, m.page = false, serverDetails
 	m.item = &serversv1.ServerItem{Owner: "owner", ServerName: "Server"}
 	for _, key := range []rune{'e', 'd'} {

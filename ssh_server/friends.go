@@ -31,18 +31,18 @@ const (
 )
 
 type addFriendModel struct {
-	input            textinput.Model
-	userID, grpcPort string
-	accessToken      bearerToken
-	adding           bool
-	errorText        string
+	input              textinput.Model
+	userID, apiAddress string
+	accessToken        bearerToken
+	adding             bool
+	errorText          string
 }
 
-func newAddFriendModel(userID string, accessToken bearerToken, grpcPort string) addFriendModel {
+func newAddFriendModel(userID string, accessToken bearerToken, apiAddress string) addFriendModel {
 	input := textinput.New()
 	input.Prompt = "Friend username: "
 	input.SetVirtualCursor(true)
-	return addFriendModel{input: input, userID: userID, accessToken: accessToken, grpcPort: grpcPort}
+	return addFriendModel{input: input, userID: userID, accessToken: accessToken, apiAddress: apiAddress}
 }
 
 func (m addFriendModel) Update(msg tea.Msg) (addFriendModel, tea.Cmd) {
@@ -66,7 +66,7 @@ func (m addFriendModel) Update(msg tea.Msg) (addFriendModel, tea.Cmd) {
 		m.adding, m.errorText = true, ""
 		m.input.Blur()
 		return m, func() tea.Msg {
-			if err := addFriend(m.accessToken, username, m.grpcPort); err != nil {
+			if err := addFriend(m.accessToken, username, m.apiAddress); err != nil {
 				return friendAddFailedMsg{err: err}
 			}
 			return friendAddedMsg{username: username}
@@ -94,9 +94,9 @@ func (m addFriendModel) View() string {
 	return view + "\n\nEnter to send request • Esc to cancel • Ctrl+C to quit"
 }
 
-func fetchPendingFriendRequests(accessToken bearerToken, grpcPort string) tea.Cmd {
+func fetchPendingFriendRequests(accessToken bearerToken, apiAddress string) tea.Cmd {
 	return func() tea.Msg {
-		conn, err := newGRPCClient("localhost:" + grpcPort)
+		conn, err := newGRPCClient(apiAddress)
 		if err != nil {
 			return pendingFriendRequestsFailedMsg{err: err}
 		}
@@ -112,8 +112,8 @@ func fetchPendingFriendRequests(accessToken bearerToken, grpcPort string) tea.Cm
 	}
 }
 
-func addFriend(accessToken bearerToken, username, grpcPort string) error {
-	conn, err := newGRPCClient("localhost:" + grpcPort)
+func addFriend(accessToken bearerToken, username, apiAddress string) error {
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return err
 	}
@@ -152,11 +152,11 @@ func addFriend(accessToken bearerToken, username, grpcPort string) error {
 func resolveFriendRequest(
 	userID string,
 	accessToken bearerToken,
-	grpcPort string,
+	apiAddress string,
 	request *friendsv1.GetFriendsItem,
 	action friendRequestAction,
 ) error {
-	conn, err := newGRPCClient("localhost:" + grpcPort)
+	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
 		return err
 	}

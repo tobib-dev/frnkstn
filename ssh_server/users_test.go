@@ -70,11 +70,8 @@ func TestLookupFailureDoesNotStartAccountOrSessionCreation(t *testing.T) {
 			usersV1.RegisterUserServiceServer(server, failingUserServer{err: tt.err})
 			t.Cleanup(server.Stop)
 			go server.Serve(listener)
-			_, port, err := net.SplitHostPort(listener.Addr().String())
-			if err != nil {
-				t.Fatal(err)
-			}
-			m := newSignInModel(80, 24, "client", port)
+			apiAddress := listener.Addr().String()
+			m := newSignInModel(80, 24, "client", apiAddress)
 			m, cmd := m.Update(signInSuccessMsg{token: githubTokenInfo{AccessToken: "test-token"}})
 			msg := cmd()
 			if _, ok := msg.(signInFailureMsg); !ok {

@@ -74,7 +74,7 @@ type homeModel struct {
 	list                list.Model
 	state               homeState
 	session             sessionInfo
-	grpcPort            string
+	apiAddress          string
 	user                userInfo
 	profile             profileModel
 	friends             friendsModel
@@ -157,14 +157,16 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		}
 		return m, scheduleNotificationPoll()
 	case notificationsPollTickMsg:
-		return m, pollNotifications(m.session.internalAccessToken, m.grpcPort)
+		return m, pollNotifications(m.session.internalAccessToken, m.apiAddress)
 	case enterFriendsMsg:
 		m.state = homeAddingFriend
-		m.friends = newFriendsModel(m.list.Width(), m.list.Height(), m.user.userID, m.session.internalAccessToken, m.grpcPort)
-		return m, fetchPendingFriendRequests(m.session.internalAccessToken, m.grpcPort)
+		m.friends = newFriendsModel(
+			m.list.Width(), m.list.Height(), m.user.userID, m.session.internalAccessToken, m.apiAddress,
+		)
+		return m, fetchPendingFriendRequests(m.session.internalAccessToken, m.apiAddress)
 	case enterNotificationInviteMsg:
 		m.state = homeViewingServers
-		m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.grpcPort)
+		m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.apiAddress)
 		m.servers.setSize(m.list.Width(), m.list.Height())
 		m.servers.page = serverJoin
 		m.servers.input.Prompt = "Share code: "
@@ -341,7 +343,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		switch m.list.SelectedItem().(homeItem).kind {
 		case serversHomeItem:
 			m.state = homeViewingServers
-			m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.grpcPort)
+			m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.apiAddress)
 			m.servers.setSize(m.list.Width(), m.list.Height())
 			return m, m.servers.request(listServers, nil)
 		case messagesHomeItem:
@@ -352,29 +354,31 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 					m.list.Height(),
 					m.user.userID,
 					m.session.internalAccessToken,
-					m.grpcPort,
+					m.apiAddress,
 				)
-				return m, fetchMessagesByUser(m.session.internalAccessToken, m.grpcPort)
+				return m, fetchMessagesByUser(m.session.internalAccessToken, m.apiAddress)
 			}
 			m.messages.setSize(m.list.Width(), m.list.Height())
 			return m, nil
 		case addFriendHomeItem:
 			m.state = homeAddingFriend
-			m.friends = newFriendsModel(m.list.Width(), m.list.Height(), m.user.userID, m.session.internalAccessToken, m.grpcPort)
-			return m, fetchPendingFriendRequests(m.session.internalAccessToken, m.grpcPort)
+			m.friends = newFriendsModel(
+				m.list.Width(), m.list.Height(), m.user.userID, m.session.internalAccessToken, m.apiAddress,
+			)
+			return m, fetchPendingFriendRequests(m.session.internalAccessToken, m.apiAddress)
 		case notificationsHomeItem:
 			m.state = homeViewingNotifications
-			m.notifications = newNotificationsModel(m.user.userID, m.session.internalAccessToken, m.grpcPort)
+			m.notifications = newNotificationsModel(m.user.userID, m.session.internalAccessToken, m.apiAddress)
 			if m.notificationPolling {
 				m.notifications.items = m.notificationItems
 				m.notifications.loading = false
 				return m, nil
 			}
 			m.notificationPolling = true
-			return m, pollNotifications(m.session.internalAccessToken, m.grpcPort)
+			return m, pollNotifications(m.session.internalAccessToken, m.apiAddress)
 		case profileHomeItem:
 			m.state = homeEditingProfile
-			m.profile = newProfileModel(m.user, m.session.internalAccessToken, m.grpcPort)
+			m.profile = newProfileModel(m.user, m.session.internalAccessToken, m.apiAddress)
 			var cmd tea.Cmd
 			m.profile, cmd = m.profile.focusName()
 			return m, cmd
@@ -443,7 +447,7 @@ func (m homeModel) signOut(quit bool) (homeModel, tea.Cmd) {
 	}
 	m.state = homeSigningOut
 	return m, func() tea.Msg {
-		_, err := updateSession(m.session.sessionID, m.session.internalAccessToken, m.grpcPort, quit)
+		_, err := updateSession(m.session.sessionID, m.session.internalAccessToken, m.apiAddress, quit)
 		if err != nil {
 			return signOutFailureMsg{err: err}
 		}

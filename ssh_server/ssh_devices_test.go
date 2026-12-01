@@ -146,8 +146,8 @@ func TestRememberedLogin(t *testing.T) {
 			usersV1.RegisterUserServiceServer(server, service)
 			t.Cleanup(server.Stop)
 			go server.Serve(listener)
-			_, port, _ := net.SplitHostPort(listener.Addr().String())
-			m := newSignInModel(80, 24, "client", port)
+			apiAddress := listener.Addr().String()
+			m := newSignInModel(80, 24, "client", apiAddress)
 			if m.resumeDevice() != nil {
 				t.Fatal("keyless session attempted auto login")
 			}

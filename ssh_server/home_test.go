@@ -97,14 +97,11 @@ func TestSuccessfulSignInOpensHome(t *testing.T) {
 	notificationsv1.RegisterN10NServiceServer(server, service)
 	t.Cleanup(server.Stop)
 	go server.Serve(listener)
-	_, port, err := net.SplitHostPort(listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
+	apiAddress := listener.Addr().String()
 
 	m := mainModel{
 		state: signInView, width: 80, height: 24,
-		signIn: newSignInModel(80, 24, "test-client", port),
+		signIn: newSignInModel(80, 24, "test-client", apiAddress),
 		home:   newHomeModel(80, 24),
 	}
 	updated, cmd := m.Update(signInSuccessMsg{token: githubTokenInfo{AccessToken: "test-token"}})

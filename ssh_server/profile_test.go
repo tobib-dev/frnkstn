@@ -92,9 +92,9 @@ func TestProfileSave(t *testing.T) {
 			usersV1.RegisterUserServiceServer(server, service)
 			t.Cleanup(server.Stop)
 			go server.Serve(listener)
-			_, port, _ := net.SplitHostPort(listener.Addr().String())
+			apiAddress := listener.Addr().String()
 			original := userInfo{userID: "user", name: "Alice", username: "alice"}
-			m := mainModel{home: newHomeModel(80, 24), signIn: newSignInModel(80, 24, "client", port)}
+			m := mainModel{home: newHomeModel(80, 24), signIn: newSignInModel(80, 24, "client", apiAddress)}
 			m.signIn.user = original
 			m.signIn.session = sessionInfo{
 				sessionID: "session",
@@ -202,7 +202,7 @@ func TestProfileDeleteAccount(t *testing.T) {
 			usersV1.RegisterUserServiceServer(server, service)
 			t.Cleanup(server.Stop)
 			go server.Serve(listener)
-			_, port, _ := net.SplitHostPort(listener.Addr().String())
+			apiAddress := listener.Addr().String()
 
 			m := mainModel{
 				width:  80,
@@ -215,7 +215,7 @@ func TestProfileDeleteAccount(t *testing.T) {
 					80,
 					24,
 					"client",
-					port,
+					apiAddress,
 				),
 			}
 			m.signIn.user = userInfo{userID: "user", name: "Alice", username: "alice"}
