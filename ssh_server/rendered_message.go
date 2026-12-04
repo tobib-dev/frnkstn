@@ -10,8 +10,9 @@ import (
 
 type messageHistory struct {
 	strings.Builder
-	width int
-	day   string
+	width    int
+	day      string
+	location *time.Location
 }
 
 func (h *messageHistory) add(sender, content string, sentAt time.Time, selected bool) {
@@ -25,7 +26,11 @@ func (h *messageHistory) add(sender, content string, sentAt time.Time, selected 
 	}
 	secondary := lipgloss.NewStyle().Faint(true)
 	if !sentAt.IsZero() {
-		sentAt = sentAt.Local()
+		if h.location != nil {
+			sentAt = sentAt.In(h.location)
+		} else {
+			sentAt = sentAt.Local()
+		}
 		day := sentAt.Format("January 2, 2006")
 		if day != h.day {
 			label := ansi.Wrap(day, width, "")

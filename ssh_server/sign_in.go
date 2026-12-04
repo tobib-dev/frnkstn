@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -165,6 +166,8 @@ func (m signInModel) Update(msg tea.Msg) (signInModel, tea.Cmd) {
 			username: strings.TrimSpace(
 				m.username.input.Value(),
 			),
+			timezone: strings.TrimSpace(m.username.timezoneInput.Value()),
+			location: strings.TrimSpace(m.username.locationInput.Value()),
 		}
 		return m.startSession()
 	case deviceSignInMsg:
@@ -176,7 +179,16 @@ func (m signInModel) Update(msg tea.Msg) (signInModel, tea.Cmd) {
 		return m, nil
 	case signInSessionMsg:
 		m.session = msg.session
-		return m, func() tea.Msg { return SwitchToHomeMsg{} }
+		return m, func() tea.Msg {
+			user, err := currentUser(msg.session.internalAccessToken, m.apiAddress)
+			if err != nil {
+				return signInFailureMsg{error: fmt.Errorf("load profile after sign-in: %w", err)}
+			}
+			if user.userID != msg.session.userID {
+				return signInFailureMsg{error: fmt.Errorf("profile user ID does not match session")}
+			}
+			return deviceSignInMsg{session: msg.session, user: user}
+		}
 
 	case signInFailureMsg:
 		log.Error("failed login", "error", msg.error)

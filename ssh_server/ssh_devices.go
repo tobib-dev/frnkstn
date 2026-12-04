@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/ssh"
-	usersV1 "github.com/tobib-dev/frnkstn-proto/users/v1"
 	gossh "golang.org/x/crypto/ssh"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -30,21 +28,14 @@ func (m signInModel) resumeDevice() tea.Cmd {
 		if err != nil {
 			return signInFailureMsg{error: err}
 		}
-		conn, err := newGRPCClient(m.apiAddress)
+		user, err := currentUser(session.internalAccessToken, m.apiAddress)
 		if err != nil {
 			return signInFailureMsg{error: err}
 		}
-		defer conn.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), authRequestTimeout)
-		defer cancel()
-		response, err := usersV1.NewUserServiceClient(conn).GetUser(bearerContext(ctx, session.internalAccessToken), &usersV1.GetUserRequest{})
-		if err != nil {
-			return signInFailureMsg{error: err}
-		}
-		if response.UserId != session.userID {
+		if user.userID != session.userID {
 			return signInFailureMsg{error: fmt.Errorf("invalid remembered user response")}
 		}
-		return deviceSignInMsg{session: session, user: userInfo{userID: response.UserId, name: response.Name, username: response.Username}}
+		return deviceSignInMsg{session: session, user: user}
 	}
 }
 

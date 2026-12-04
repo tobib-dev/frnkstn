@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -100,6 +101,7 @@ type serverResultMsg struct {
 type serversModel struct {
 	cooldown                     channelCooldown
 	width, height, historyScroll int
+	location                     *time.Location
 
 	mentionMembers  []*serversv1.MemberItem
 	mentionOpen     bool

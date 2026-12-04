@@ -39,6 +39,14 @@ func TestProfileHasNoFriendRequestFlow(t *testing.T) {
 		t.Fatal("Tab did not focus username")
 	}
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if !m.timezone.Focused() {
+		t.Fatal("Tab should focus timezone")
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if !m.location.Focused() {
+		t.Fatal("Tab should focus location")
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if !m.name.Focused() {
 		t.Fatal("Tab should cycle back to name")
 	}
@@ -63,7 +71,7 @@ func (s *profileTestServer) UpdateUser(
 	if s.fail {
 		return nil, status.Error(codes.AlreadyExists, "taken")
 	}
-	return &usersV1.UpdateUserResponse{UserId: "user", Name: req.Name, Username: req.Username}, nil
+	return &usersV1.UpdateUserResponse{UserId: "user", Name: req.Name, Username: req.Username, Timezone: req.Timezone, Location: req.Location}, nil
 }
 
 func TestProfileSave(t *testing.T) {
@@ -128,6 +136,8 @@ func TestProfileSave(t *testing.T) {
 			}
 			m.home.profile.name.SetValue("  Alice Example  ")
 			m.home.profile.username.SetValue("  alice19  ")
+			m.home.profile.timezone.SetValue("America/Chicago")
+			m.home.profile.location.SetValue("Chicago, IL")
 			updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = updated.(mainModel)
 			if cmd == nil || !m.home.profile.saving {
@@ -139,7 +149,7 @@ func TestProfileSave(t *testing.T) {
 			}
 			result := cmd()
 			req := <-service.requests
-			if req.Name != "Alice Example" || req.Username != "alice19" {
+			if req.Name != "Alice Example" || req.Username != "alice19" || req.Timezone != "America/Chicago" || req.Location != "Chicago, IL" {
 				t.Fatalf("incorrect update: %v", req)
 			}
 			updated, _ = m.Update(result)
@@ -163,9 +173,12 @@ func TestProfileSave(t *testing.T) {
 					t.Fatal("cannot retry")
 				}
 			} else {
-				want := userInfo{userID: "user", name: "Alice Example", username: "alice19"}
+				want := userInfo{userID: "user", name: "Alice Example", username: "alice19", timezone: "America/Chicago", location: "Chicago, IL"}
 				if m.home.state != homeReady || m.home.user != want || m.signIn.user != want {
 					t.Fatal("updated profile was not retained")
+				}
+				if m.home.location.String() != "America/Chicago" || m.home.servers.location != m.home.location {
+					t.Fatal("saved timezone was not applied to messages")
 				}
 				updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if updated.(mainModel).home.profile.name.Value() != want.name {
@@ -231,7 +244,7 @@ func TestProfileDeleteAccount(t *testing.T) {
 			m.home.list.Select(4)
 			updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = updated.(mainModel)
-			updated, cmd := m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+			updated, cmd := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 			m = updated.(mainModel)
 			if cmd != nil ||
 				!m.home.profile.confirmDelete ||
@@ -288,6 +301,12 @@ func TestProfileValidationAndCancel(t *testing.T) {
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.profile.saving || !strings.Contains(m.View().Content, "Username is required") {
 		t.Fatal("blank username accepted")
+	}
+	m.profile.username.SetValue("alice")
+	m.profile.timezone.SetValue("invalid/timezone")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.profile.saving || !strings.Contains(m.View().Content, "valid IANA timezone") {
+		t.Fatal("invalid timezone accepted")
 	}
 	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if cmd != nil || m.state != homeReady || m.user.name != "Alice" {

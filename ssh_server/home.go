@@ -72,6 +72,7 @@ const (
 
 type homeModel struct {
 	list                list.Model
+	location            *time.Location
 	state               homeState
 	session             sessionInfo
 	apiAddress          string
@@ -114,6 +115,15 @@ func newHomeModel(width, height int) homeModel {
 			map[string]struct{},
 		),
 	}
+}
+
+func (m *homeModel) setTimezone() {
+	m.location, _ = time.LoadLocation(m.user.timezone)
+	if m.location == nil {
+		m.location = time.UTC
+	}
+	m.servers.location = m.location
+	m.messages.location = m.location
 }
 
 func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
@@ -167,6 +177,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 	case enterNotificationInviteMsg:
 		m.state = homeViewingServers
 		m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.apiAddress)
+		m.servers.location = m.location
 		m.servers.setSize(m.list.Width(), m.list.Height())
 		m.servers.page = serverJoin
 		m.servers.input.Prompt = "Share code: "
@@ -247,6 +258,8 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 			"new_user", profileLogUser(updated.user),
 		)
 		m.user = updated.user
+		m.setTimezone()
+		m.messages.setMessageItems()
 		m.state = homeReady
 		return m, m.list.NewStatusMessage("Profile updated")
 	}
@@ -344,6 +357,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		case serversHomeItem:
 			m.state = homeViewingServers
 			m.servers = newServersModel(m.user.userID, m.session.internalAccessToken, m.apiAddress)
+			m.servers.location = m.location
 			m.servers.setSize(m.list.Width(), m.list.Height())
 			return m, m.servers.request(listServers, nil)
 		case messagesHomeItem:
@@ -356,6 +370,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 					m.session.internalAccessToken,
 					m.apiAddress,
 				)
+				m.messages.location = m.location
 				return m, fetchMessagesByUser(m.session.internalAccessToken, m.apiAddress)
 			}
 			m.messages.setSize(m.list.Width(), m.list.Height())

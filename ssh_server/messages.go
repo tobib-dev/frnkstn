@@ -97,6 +97,7 @@ func (newMessageItem) Description() string { return "Start a conversation with a
 type directMessageListItem struct {
 	metadata *dmsv1.DirectMessageMetadata
 	name     string
+	location *time.Location
 }
 
 func (i directMessageListItem) FilterValue() string { return i.Title() + " " + i.metadata.GetDmId() }
@@ -110,7 +111,11 @@ func (i directMessageListItem) Description() string {
 	if i.metadata.GetLastMessageTime() == nil {
 		return ""
 	}
-	return "Last message " + i.metadata.GetLastMessageTime().AsTime().Local().Format("Jan 2, 2006 3:04 PM")
+	location := i.location
+	if location == nil {
+		location = time.UTC
+	}
+	return "Last message " + i.metadata.GetLastMessageTime().AsTime().In(location).Format("Jan 2, 2006 3:04 PM")
 }
 
 type messageFriendItem struct {
@@ -135,6 +140,7 @@ func (i messageFriendItem) receiverID() string {
 
 type messagesModel struct {
 	width, height, historyScroll int
+	location                     *time.Location
 
 	list, friends      list.Model
 	input              messageComposer
@@ -474,7 +480,7 @@ func (m messagesModel) View() string {
 		if friendName == "" {
 			friendName = "Them"
 		}
-		history := messageHistory{width: m.width}
+		history := messageHistory{width: m.width, location: m.location}
 		if m.loading {
 			history.WriteString("Loading messages…")
 		} else if len(m.conversation) == 0 {
@@ -546,7 +552,7 @@ func (m messagesModel) openConversation(metadata *dmsv1.DirectMessageMetadata) (
 func (m *messagesModel) setMessageItems() tea.Cmd {
 	items := []list.Item{newMessageItem{}}
 	for _, item := range m.metadata {
-		items = append(items, directMessageListItem{metadata: item, name: m.friendNames[item.GetDmId()]})
+		items = append(items, directMessageListItem{metadata: item, name: m.friendNames[item.GetDmId()], location: m.location})
 	}
 	return m.list.SetItems(items)
 }

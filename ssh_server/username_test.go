@@ -24,6 +24,8 @@ type usernameTestServer struct {
 	calls    []string
 	username string
 	name     string
+	timezone string
+	location string
 }
 
 func (s *usernameTestServer) CreateUser(
@@ -33,10 +35,17 @@ func (s *usernameTestServer) CreateUser(
 	s.calls = append(s.calls, "create user")
 	s.username = req.Username
 	s.name = req.Name
+	s.timezone = req.Timezone
+	s.location = req.Location
 	if req.GithubUserId != "123" {
 		return nil, status.Error(codes.Unauthenticated, "missing token")
 	}
 	return &usersV1.CreateUserResponse{UserId: "new-user"}, nil
+}
+
+func (s *usernameTestServer) GetUser(context.Context, *usersV1.GetUserRequest) (*usersV1.GetUserResponse, error) {
+	s.calls = append(s.calls, "get profile")
+	return &usersV1.GetUserResponse{UserId: "new-user", Name: s.name, Username: s.username, Timezone: s.timezone, Location: s.location}, nil
 }
 
 func (s *usernameTestServer) GetUserByGHID(
@@ -103,6 +112,16 @@ func TestNewUserCreatesAccountBeforeHome(t *testing.T) {
 		t.Fatal("Enter did not move to username")
 	}
 	m.username.input.SetValue("  alice  ")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !m.username.timezoneInput.Focused() {
+		t.Fatal("Enter did not move to timezone")
+	}
+	m.username.timezoneInput.SetValue(" America/Chicago ")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !m.username.locationInput.Focused() {
+		t.Fatal("Enter did not move to location")
+	}
+	m.username.locationInput.SetValue(" Chicago, IL ")
 	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil || !m.username.submitting {
 		t.Fatal("expected account creation command")
@@ -115,12 +134,15 @@ func TestNewUserCreatesAccountBeforeHome(t *testing.T) {
 	if m.user.userID != "new-user" ||
 		users.username != "alice" ||
 		users.name != "Alice Example" ||
+		users.timezone != "America/Chicago" ||
+		users.location != "Chicago, IL" ||
 		m.user.name != "Alice Example" {
 		t.Fatal("account creation did not retain user or submit trimmed username")
 	}
 	if cmd == nil {
 		t.Fatal("expected home navigation")
 	}
+	m, cmd = m.Update(cmd())
 	m, cmd = m.Update(cmd())
 	if m.session.userID != "new-user" ||
 		!reflect.DeepEqual(
@@ -129,6 +151,7 @@ func TestNewUserCreatesAccountBeforeHome(t *testing.T) {
 				"get user",
 				"create user",
 				"create session",
+				"get profile",
 			},
 		) {
 		t.Fatalf("wrong session or call order: %v", users.calls)
@@ -140,14 +163,30 @@ func TestNewUserCreatesAccountBeforeHome(t *testing.T) {
 
 func TestUsernameValidationAndRetry(t *testing.T) {
 	m := newUsernameModel("7789", github.User{ID: 123})
-	m.input.Focus()
+	m, _ = m.focus(1)
 	m.nameInput.SetValue("Alice Example")
 	m.input.SetValue("   ")
-	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if cmd != nil || !strings.Contains(m.View(), "Username is required") {
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.submitting || !strings.Contains(m.View(), "Username is required") {
 		t.Fatal("blank username was accepted")
 	}
 	m.input.SetValue("alice")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.timezoneInput.SetValue("invalid/timezone")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.locationInput.SetValue("Chicago")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.submitting || !strings.Contains(m.View(), "valid IANA timezone") {
+		t.Fatal("invalid timezone was accepted")
+	}
+	m.timezoneInput.SetValue("America/Chicago")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.locationInput.SetValue("   ")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.submitting || !strings.Contains(m.View(), "Location is required") {
+		t.Fatal("blank location was accepted")
+	}
+	m.locationInput.SetValue("Chicago")
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m, _ = m.Update(usernameFailedMsg{err: errors.New("private backend detail")})
 	if m.submitting ||

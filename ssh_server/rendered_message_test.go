@@ -32,6 +32,17 @@ func TestMessageHistoryGroupsLocalDates(t *testing.T) {
 	}
 }
 
+func TestMessageHistoryUsesClientTimezone(t *testing.T) {
+	history := messageHistory{width: 60, location: time.FixedZone("client", -6*60*60)}
+	history.add("Alice", "Before midnight", time.Date(2026, 11, 29, 5, 30, 0, 0, time.UTC), false)
+	history.add("Bob", "After midnight", time.Date(2026, 11, 29, 6, 30, 0, 0, time.UTC), false)
+	view := ansi.Strip(history.String())
+	if !strings.Contains(view, "November 28, 2026\nAlice 11/28/2026, 11:30 PM") ||
+		!strings.Contains(view, "November 29, 2026\nBob 11/29/2026, 12:30 AM") {
+		t.Fatalf("message dates should use the client timezone: %q", view)
+	}
+}
+
 func TestMessageHistoryWrapsWithoutIndent(t *testing.T) {
 	history := messageHistory{width: 32}
 	history.add("You", "This is a long message that should wrap.\nAnother line.", time.Time{}, false)

@@ -14,6 +14,8 @@ type userInfo struct {
 	userID   string
 	name     string
 	username string
+	timezone string
+	location string
 }
 
 // getUser fetches the local account linked to a GitHub identity.
@@ -47,7 +49,7 @@ func getUser(githubID int64, apiAddress string) (userInfo, error) {
 	return userInfo{userID: response.UserId, name: response.Name, username: response.Username}, nil
 }
 
-func createUser(name, username string, identity github.User, apiAddress string) (string, error) {
+func createUser(name, username, timezone, location string, identity github.User, apiAddress string) (string, error) {
 	log.Info("creating user", "github_user_id", identity)
 	conn, err := newGRPCClient(apiAddress)
 	if err != nil {
@@ -63,6 +65,8 @@ func createUser(name, username string, identity github.User, apiAddress string) 
 		&usersV1.CreateUserRequest{
 			Username: username,
 			Name:     name,
+			Timezone: timezone,
+			Location: location,
 			GithubUserId: strconv.FormatInt(
 				identity.ID,
 				10,
@@ -77,6 +81,21 @@ func createUser(name, username string, identity github.User, apiAddress string) 
 	}
 	log.Info("successfully created user", "username", response.Username, "location", "main.createUser")
 	return response.UserId, nil
+}
+
+func currentUser(accessToken bearerToken, apiAddress string) (userInfo, error) {
+	conn, err := newGRPCClient(apiAddress)
+	if err != nil {
+		return userInfo{}, err
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), authRequestTimeout)
+	defer cancel()
+	response, err := usersV1.NewUserServiceClient(conn).GetUser(bearerContext(ctx, accessToken), &usersV1.GetUserRequest{})
+	if err != nil {
+		return userInfo{}, err
+	}
+	return userInfo{userID: response.UserId, name: response.Name, username: response.Username, timezone: response.Timezone, location: response.Location}, nil
 }
 
 // getGitHubUser resolves the authenticated GitHub identity in the SSH server.
@@ -107,6 +126,8 @@ func updateUser(user userInfo, accessToken bearerToken, apiAddress string) (user
 		&usersV1.UpdateUserRequest{
 			Name:     user.name,
 			Username: user.username,
+			Timezone: user.timezone,
+			Location: user.location,
 		},
 	)
 	if err != nil {
@@ -115,7 +136,7 @@ func updateUser(user userInfo, accessToken bearerToken, apiAddress string) (user
 	if response.UserId != user.userID {
 		return userInfo{}, fmt.Errorf("invalid user update response")
 	}
-	return userInfo{userID: response.UserId, name: response.Name, username: response.Username}, nil
+	return userInfo{userID: response.UserId, name: response.Name, username: response.Username, timezone: response.Timezone, location: response.Location}, nil
 }
 
 func deleteUser(accessToken bearerToken, apiAddress string) error {

@@ -57,7 +57,7 @@ func (m serversModel) conversationVisible() bool {
 
 func (m serversModel) conversationView() string {
 	title := m.item.GetServerName() + " · #" + m.channels[m.channelSelected].GetChannelName()
-	history := messageHistory{width: m.width}
+	history := messageHistory{width: m.width, location: m.location}
 	thread := m.page == serverThreadMessages ||
 		(m.page == serverComposeMessage && m.composeThreadID != "" && !m.creatingThread)
 	if thread {

@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	_ "embed"
 
@@ -176,6 +177,7 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = homeView
 		m.home.session = m.signIn.session
 		m.home.user = m.signIn.user
+		m.home.setTimezone()
 		m.home.apiAddress = m.signIn.apiAddress
 		m.home.messages = newMessagesModel(
 			m.width,
@@ -184,6 +186,7 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.home.session.internalAccessToken,
 			m.home.apiAddress,
 		)
+		m.home.messages.location = m.home.location
 		m.home.messages.loadingFriends = true
 		m.home.notificationPolling = true
 		return m, tea.Batch(

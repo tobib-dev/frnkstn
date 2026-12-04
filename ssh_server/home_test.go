@@ -33,6 +33,23 @@ func (*signInTestSessionServer) GetUserByGHID(
 	return &usersV1.GetUserByGHIDResponse{UserId: "test-user", Username: "alice"}, nil
 }
 
+func (*signInTestSessionServer) GetUser(context.Context, *usersV1.GetUserRequest) (*usersV1.GetUserResponse, error) {
+	return &usersV1.GetUserResponse{UserId: "test-user", Username: "alice", Timezone: "America/Chicago", Location: "Chicago"}, nil
+}
+
+func TestHomeUsesSavedTimezone(t *testing.T) {
+	home := newHomeModel(80, 24)
+	home.setTimezone()
+	if home.location != time.UTC {
+		t.Fatalf("missing timezone should display UTC: %v", home.location)
+	}
+	home.user.timezone = "America/Chicago"
+	home.setTimezone()
+	if home.location.String() != "America/Chicago" || home.messages.location != home.location {
+		t.Fatalf("saved timezone was not applied: %v", home.location)
+	}
+}
+
 func (*signInTestSessionServer) GetSession(
 	context.Context,
 	*sessionsV1.GetSessionRequest,
@@ -108,6 +125,7 @@ func TestSuccessfulSignInOpensHome(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("expected home navigation command")
 	}
+	updated, cmd = updated.Update(cmd())
 	updated, cmd = updated.Update(cmd())
 	updated, cmd = updated.Update(cmd())
 	updated, cmd = updated.Update(cmd())
