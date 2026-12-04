@@ -18,7 +18,8 @@ func Context(ctx context.Context, fingerprint, secret string) context.Context {
 	if fingerprint == "" {
 		return ctx
 	}
-	return metadata.AppendToOutgoingContext(ctx, "x-ssh-key", fingerprint, "x-ssh-secret", secret)
+	// The -bin suffix lets gRPC encode arbitrary secret bytes for transport.
+	return metadata.AppendToOutgoingContext(ctx, "x-ssh-key", fingerprint, "x-ssh-secret-bin", secret)
 }
 
 // VerifiedKey trusts only the SSH server, which verifies possession during SSH authentication.
@@ -28,7 +29,7 @@ func VerifiedKey(ctx context.Context, secret string) (string, error) {
 	if len(keys) == 0 {
 		return "", nil
 	}
-	secrets := md.Get("x-ssh-secret")
+	secrets := md.Get("x-ssh-secret-bin")
 	if len(secret) < 32 || len(secrets) != 1 || subtle.ConstantTimeCompare([]byte(secret), []byte(secrets[0])) != 1 {
 		return "", status.Error(codes.Unauthenticated, "untrusted SSH identity")
 	}

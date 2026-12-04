@@ -26,7 +26,7 @@ FROM runtime AS tui
 WORKDIR /app/tui
 COPY --from=build /out/tui /usr/local/bin/tui
 COPY ssh_server/banner.txt ./banner.txt
-ENV TUI_PORT=2222
+ENV TUI_PORT=2222 API_ADDRESS=localhost:50051
 EXPOSE 2222
 VOLUME ["/app/tui/.ssh"]
 ENTRYPOINT ["/usr/local/bin/tui"]

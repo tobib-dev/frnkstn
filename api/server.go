@@ -95,7 +95,7 @@ func main() {
 
 	db, err := db.New(dbUrl, dbUser, dbPassword)
 	if err != nil {
-		logger.Error("failed to start Scylla DB session", "error", err)
+		log.Fatalf("failed to start Scylla DB session: %v", err)
 	}
 	defer db.Close()
 

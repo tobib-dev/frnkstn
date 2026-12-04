@@ -4,6 +4,7 @@ CREATE TABLE direct_messages (
 	author_id TIMEUUID,
 	receiver_id TIMEUUID,
 	content TEXT,
+	read BOOLEAN,
 	PRIMARY KEY ((id), message_id)
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 
@@ -20,5 +21,6 @@ CREATE table direct_messages_by_message (
 	author_id TIMEUUID,
 	receiver_id TIMEUUID,
 	content TEXT,
+	read BOOLEAN,
 	PRIMARY KEY ((message_id), id)
 ) WITH CLUSTERING ORDER BY (id DESC);

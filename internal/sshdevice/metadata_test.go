@@ -20,11 +20,11 @@ func TestVerifiedKey(t *testing.T) {
 		key          string
 	}{
 		{name: "absent", secret: secret},
-		{name: "verified", secret: secret, md: metadata.Pairs("x-ssh-key", key, "x-ssh-secret", secret), key: key},
-		{name: "forged", secret: secret, md: metadata.Pairs("x-ssh-key", key, "x-ssh-secret", "wrong"), code: codes.Unauthenticated},
-		{name: "disabled", md: metadata.Pairs("x-ssh-key", key, "x-ssh-secret", secret), code: codes.Unauthenticated},
-		{name: "malformed", secret: secret, md: metadata.Pairs("x-ssh-key", "SHA256:bad", "x-ssh-secret", secret), code: codes.InvalidArgument},
-		{name: "duplicate", secret: secret, md: metadata.Pairs("x-ssh-key", key, "x-ssh-key", key, "x-ssh-secret", secret), code: codes.InvalidArgument},
+		{name: "verified", secret: secret, md: metadata.Pairs("x-ssh-key", key, "x-ssh-secret-bin", secret), key: key},
+		{name: "forged", secret: secret, md: metadata.Pairs("x-ssh-key", key, "x-ssh-secret-bin", "wrong"), code: codes.Unauthenticated},
+		{name: "disabled", md: metadata.Pairs("x-ssh-key", key, "x-ssh-secret-bin", secret), code: codes.Unauthenticated},
+		{name: "malformed", secret: secret, md: metadata.Pairs("x-ssh-key", "SHA256:bad", "x-ssh-secret-bin", secret), code: codes.InvalidArgument},
+		{name: "duplicate", secret: secret, md: metadata.Pairs("x-ssh-key", key, "x-ssh-key", key, "x-ssh-secret-bin", secret), code: codes.InvalidArgument},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := VerifiedKey(metadata.NewIncomingContext(context.Background(), tt.md), tt.secret)

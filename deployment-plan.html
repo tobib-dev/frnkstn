@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="FRNKSTN deployment plan: Railway services, memory limits, persistent volumes, private networking, and verification.">
+<title>FRNKSTN · Railway deployment plan</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1520;--panel:#152230;--line:#344757;--text:#edf3f8;--muted:#b8c8d5;--mint:#79e1bf;--gold:#ffd183}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--mint);text-underline-offset:.2em}a:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+.wrap{max-width:1120px;margin:auto;padding:0 28px}.top{border-bottom:1px solid var(--line);padding:22px 0}.top .wrap{display:flex;justify-content:space-between;gap:20px;align-items:center}.brand{font-weight:800;letter-spacing:.16em}.meta{color:var(--muted);font-size:.875rem}
+nav{display:flex;gap:22px;flex-wrap:wrap}nav a{font-size:.9rem;color:var(--muted)}header{padding:66px 0 34px}.eyebrow{color:var(--mint);font-size:.875rem;letter-spacing:.1em;text-transform:uppercase;font-weight:650}
+h1{font-size:clamp(2.4rem,6vw,4.5rem);line-height:1.08;letter-spacing:-.045em;max-width:800px;margin:16px 0 24px}h2{font-size:1.75rem;line-height:1.25;letter-spacing:-.02em;margin:0 0 18px}h3{font-size:1.12rem;margin:0 0 12px}p{margin:0 0 16px}.intro{max-width:750px;color:var(--muted);font-size:1.15rem}.tag{display:inline-block;border:1px solid var(--line);border-radius:30px;padding:5px 12px;font-size:.875rem;color:var(--muted);margin:10px 8px 0 0}
+section{padding:34px 0;border-top:1px solid var(--line);scroll-margin-top:20px}.explain{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:28px 0 34px}.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:26px}.box.memory{border-top:3px solid var(--mint)}.box.disk{border-top:3px solid var(--gold)}.number{font-size:2.2rem;font-weight:750;line-height:1.2;margin:10px 0}.subtle{color:var(--muted)}.note{border-left:3px solid var(--gold);padding:14px 20px;background:#24282b;margin:22px 0}.note p:last-child,.box p:last-child{margin-bottom:0}
+.table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:15px 14px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600;font-size:.875rem}th:first-child,td:first-child{padding-left:0}caption{text-align:left;color:var(--muted);margin-bottom:12px}.service{font-weight:700;white-space:nowrap}.small{font-size:.875rem;color:var(--muted)}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em;overflow-wrap:anywhere}p code,li code,td code{color:#b4f3dc}pre{padding:18px 20px;background:#09111b;border:1px solid var(--line);border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;overflow-x:auto}
+.topology{display:flex;align-items:stretch;gap:12px;list-style:none;padding:0;flex-wrap:wrap}.topology li{flex:1;min-width:160px;padding:18px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}.topology strong{display:block;color:var(--mint)}.topology span{font-size:.875rem;color:var(--muted)}.steps{padding-left:1.6rem}.steps>li{padding:0 0 24px 9px}.steps>li::marker{color:var(--mint);font-weight:bold}.steps h3{margin-bottom:8px}.steps p{max-width:850px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:24px}.checklist{list-style:none;padding:0;margin:0}.checklist li{margin:0 0 14px}.checklist label{display:flex;align-items:flex-start;gap:12px;cursor:pointer}.checklist input{accent-color:var(--mint);width:19px;height:19px;margin-top:5px;flex-shrink:0}.sources li{margin-bottom:8px}footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:.875rem}
+@media(max-width:700px){.wrap{padding:0 20px}.top .wrap{align-items:flex-start;flex-direction:column}header{padding-top:40px}.explain,.columns{grid-template-columns:1fr}.box{padding:22px}nav{gap:16px}th,td{padding:12px 10px}section{padding:28px 0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{html{color-scheme:light}body{background:white;color:#111;font-size:10pt}.wrap{max-width:none;padding:0}.top,nav,.tag{display:none}header{padding:10px 0 20px}h1{font-size:30pt}.box,.topology li,.note,pre{background:white;color:#111;border-color:#aaa}.subtle,.intro,.meta,.small,th,.topology span,footer{color:#444}a,.eyebrow,.topology strong,p code,li code,td code{color:#174c43}section{border-color:#aaa;break-inside:avoid}pre{font-size:9pt}input{appearance:none;width:12px;height:12px;border:1px solid #777}footer{padding-bottom:0}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><div class="brand">FRNKSTN</div><nav aria-label="Page sections"><a href="#resources">Resources</a><a href="#deploy">Deploy</a><a href="#verify">Verify</a><a href="#cost">Cost</a></nav></div></div>
+<main class="wrap">
+<header>
+<div class="eyebrow">Railway deployment plan</div>
+<h1>Give the database room to start.</h1>
+<p class="intro">A small development deployment for the SSH TUI, API, ScyllaDB, and RabbitMQ. Keep all four services in the same Railway project and production environment.</p>
+<span class="tag">Prepared December 1, 2026</span><span class="tag">Proposed settings, not live status</span>
+<div class="explain">
+<article class="box memory"><div class="eyebrow">Scylla container · RAM</div><div class="number">2 GB limit</div><h3>Memory for the running database</h3><p class="subtle">Set this on the <strong>Scylla service</strong>. Configure the Scylla process to use 1 GB, leaving room for its other processes. This is separate from the API container.</p></article>
+<article class="box disk"><div class="eyebrow">Scylla volume · disk</div><div class="number">5 GB storage</div><h3>Persistent space for database files</h3><p class="subtle">Resize the volume mounted at <code>/var/lib/scylla</code>. It stores tables, commit logs, and system metadata. A volume has disk capacity; it does not have a RAM limit.</p></article>
+</div>
+</header>
+<section id="resources">
+<h2>Set limits per service</h2>
+<p class="subtle">These are starting limits for development, not reserved resources or guaranteed usage. Measure the running services and adjust them before serving sustained traffic.</p>
+<div class="table-scroll"><table>
+<caption>Container memory and persistent disk are independent settings.</caption>
+<thead><tr><th scope="col">Service</th><th scope="col">Suggested RAM limit</th><th scope="col">Persistent volume</th><th scope="col">Purpose</th></tr></thead>
+<tbody>
+<tr><th scope="row" class="service">ScyllaDB</th><td>2 GB<br><span class="small">1 GB Scylla process; one shard</span></td><td>5 GB at <code>/var/lib/scylla</code></td><td>Accounts, sessions, SSH key associations, messages, and app data.</td></tr>
+<tr><th scope="row" class="service">RabbitMQ</th><td>1 GB</td><td>5 GB at <code>/var/lib/rabbitmq</code></td><td>Persistent broker state and queued messages. Monitor queue growth and disk alarms.</td></tr>
+<tr><th scope="row" class="service">API</th><td>512 MB</td><td>No database volume</td><td>gRPC requests, migrations, and consumers. Logs currently write to <code>/app/logs/api.log</code>; add persistence if retained file logs are required.</td></tr>
+<tr><th scope="row" class="service">SSH TUI</th><td>512 MB</td><td>Keep the host-key volume at <code>/app/tui/.ssh</code></td><td>SSH sessions and terminal UI. The volume preserves the server's identity.</td></tr>
+</tbody></table></div>
+<div class="note"><p><strong>Observed blocker:</strong> Scylla failed with <code>No space left on device</code> on its 500 MB volume. Its deployment also exposed a 500 MB container memory limit. Upgrading the plan enables more capacity; verify and change the existing service and volume settings explicitly.</p></div>
+</section>
+<section id="network">
+<h2>Keep application traffic private</h2>
+<ol class="topology" aria-label="Connection order">
+<li><strong>Your SSH client</strong><span>Public Railway TCP proxy</span></li>
+<li><strong>SSH TUI · 2222</strong><span>Private gRPC connection to API</span></li>
+<li><strong>API · 8084</strong><span>Private database and broker connections</span></li>
+<li><strong>Scylla + RabbitMQ</strong><span>9042 and 5672 respectively</span></li>
+</ol>
+<p>Use one project and environment. Updating the address alone does not enable private communication across separate Railway projects. Expose the TUI through its TCP proxy; keep API, database, and broker traffic on the private network.</p>
+<p class="small">The examples use <code>API_PORT=8084</code>. The image default is <code>50051</code>. Either works when the API listener and the TUI's target port match.</p>
+</section>
+<section id="deploy">
+<h2>Deployment order</h2>
+<ol class="steps">
+<li><h3>Upgrade and resize the existing volumes</h3><p>Upgrade the workspace to Hobby, then confirm the Scylla volume is resized from 500 MB to 5 GB. Preserve the existing volume and data. Check RabbitMQ's volume capacity as well. Verify each service's memory limit after upgrading.</p></li>
+<li><h3>Start Scylla with explicit resource limits</h3><p>Set the Scylla service's container memory limit to <strong>2 GB</strong>. Set its start command to:</p>
+<pre><code>/docker-entrypoint.py --smp 1 --memory 1G</code></pre>
+<p>The diagnostic command was <code>--smp 1 --memory 384M</code>; replace that memory setting after increasing capacity. Deploy using the updated configuration. Wait for the CQL listener to accept connections on port 9042.</p>
+<p>Railway private DNS can resolve to IPv6. If CQL is ready inside Scylla but the API still cannot connect, inspect the listener's bound addresses and configure Scylla's RPC/broadcast addresses for the private network.</p></li>
+<li><h3>Prepare the keyspace and database authentication</h3><p>The API connects directly to the <code>frnkstn</code> keyspace before running table migrations. On a fresh database, create that keyspace first. A single-node deployment uses replication factor 1:</p>
+<pre><code>CREATE KEYSPACE IF NOT EXISTS frnkstn
+WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1};</code></pre>
+<p>Configure the database user and authentication to match the API's <code>DB_USER</code> and <code>DB_PASSWORD</code>. The API applies its embedded table migrations once the connection succeeds.</p></li>
+<li><h3>Verify RabbitMQ is ready</h3><p>Keep its persistent volume mounted at <code>/var/lib/rabbitmq</code>. Set a dedicated username and strong password before the first initialization. Existing broker credentials must be changed through RabbitMQ; editing default-user environment variables does not rotate an existing user's password.</p></li>
+<li><h3>Configure and deploy the API</h3><p>Use the API image from Docker Hub and set the following variables on the API service:</p>
+<pre><code>API_PORT=8084
+DB_URL=scylla-image.railway.internal:9042
+DB_USER=YOUR_DATABASE_USER
+DB_PASSWORD=YOUR_DATABASE_PASSWORD
+RABBITMQ_BROKER_URI=amqp://YOUR_BROKER_USER:YOUR_BROKER_PASSWORD@rabbit-image.railway.internal:5672/
+SIGNING_KEY=YOUR_RANDOM_SECRET_AT_LEAST_32_BYTES
+SSH_DEVICE_SECRET=YOUR_SEPARATE_RANDOM_SECRET_AT_LEAST_32_BYTES
+LOGFILE=/app/logs/api.log</code></pre>
+<p>Copy the actual private hostnames from Railway. URL-encode reserved characters in broker credentials. Keep secrets in Railway Variables; the values above are placeholders.</p></li>
+<li><h3>Place the TUI alongside the API and deploy it</h3><p>Move or recreate the TUI in the same project and environment as the API. If recreating it, preserve and securely transfer the existing host key using supported volume backup/file tools before exposing the replacement service. Keep the original service until the new one is verified.</p>
+<pre><code>TUI_PORT=2222
+API_ADDRESS=frnkstn-api.railway.internal:8084
+GITHUB_CLIENT_ID=YOUR_GITHUB_APP_CLIENT_ID
+SSH_DEVICE_SECRET=THE_SAME_VALUE_AS_THE_API</code></pre>
+<p>Keep the host-key volume mounted at <code>/app/tui/.ssh</code>. Point the public TCP proxy at internal port <code>2222</code>. Local development uses <code>API_ADDRESS=localhost:8084</code> instead.</p></li>
+</ol>
+<div class="note"><p><strong>Volume permissions:</strong> the TUI currently uses <code>RAILWAY_RUN_UID=0</code> to write its root-owned volume. Keep access working while fixing ownership; return to the image's non-root UID 65532 once the key directory and files are owned correctly. Do not delete the host key to solve a permissions problem.</p></div>
+</section>
+<section id="verify">
+<h2>Verify each boundary</h2>
+<div class="columns">
+<div><h3>Database and API</h3><ul class="checklist">
+<li><label><input type="checkbox"><span>Scylla starts without disk, memory, or permission failures.</span></label></li>
+<li><label><input type="checkbox"><span>CQL port 9042 is reachable from the API's private network.</span></label></li>
+<li><label><input type="checkbox"><span>The <code>frnkstn</code> keyspace exists and API credentials work.</span></label></li>
+<li><label><input type="checkbox"><span>API migrations complete and RabbitMQ consumers connect.</span></label></li>
+</ul></div>
+<div><h3>SSH and sign-in</h3><ul class="checklist">
+<li><label><input type="checkbox"><span>The TCP proxy connects to TUI port 2222.</span></label></li>
+<li><label><input type="checkbox"><span>The SSH host fingerprint matches the trusted stored public key.</span></label></li>
+<li><label><input type="checkbox"><span>First GitHub sign-in works; reconnecting with the same SSH key skips OAuth.</span></label></li>
+<li><label><input type="checkbox"><span>Explicit sign-out revokes remembered access; a redeploy preserves the server host key.</span></label></li>
+</ul></div>
+</div>
+<p class="small">Checkboxes are a temporary reading aid and reset when this page reloads. This page does not query or change your Railway services.</p>
+<h3>Replace the stale host entry on your Mac</h3>
+<p>The public key was verified through authenticated Railway access on December 1, 2026. For the existing endpoint, remove the old saved entry:</p>
+<pre><code>ssh-keygen -R '[acela.proxy.rlwy.net]:44898'</code></pre>
+<p>Reconnect with your usual SSH command and accept only this verified fingerprint:</p>
+<pre><code>SHA256:/owYzB0HsZauPTbfSNrM1NHjDaTaullKBX4FXmPY5Dk</code></pre>
+<p class="small">This fingerprint applies to the verified existing host key. Verify again if the key or endpoint is intentionally replaced.</p>
+</section>
+<section id="cost">
+<h2>Hobby is a spending minimum, not a fixed server bundle</h2>
+<p>The $5 monthly subscription includes $5 of resource usage. Usage above that is billed additionally across your services. The advertised 48 vCPU / 48 GB service limits include replica multiplication; they are capacity limits, not included resources.</p>
+<div class="table-scroll"><table>
+<caption>Railway's published unit prices, checked December 1, 2026.</caption>
+<thead><tr><th scope="col">Resource</th><th scope="col">Published monthly rate</th><th scope="col">Example</th></tr></thead>
+<tbody>
+<tr><th scope="row">Memory actually used</th><td>$10 / GB</td><td>1 GB average for a full month is approximately $10 in RAM charges.</td></tr>
+<tr><th scope="row">CPU actually used</th><td>$20 / vCPU</td><td>0.1 average vCPU for a full month is approximately $2.</td></tr>
+<tr><th scope="row">Volume storage</th><td>$0.15 / GB</td><td>5 GB at the published rate is approximately $0.75 per month.</td></tr>
+<tr><th scope="row">Network egress</th><td>$0.05 / GB</td><td>10 GB is approximately $0.50.</td></tr>
+</tbody></table></div>
+<p class="small">These are illustrative calculations, not a forecast of your stack's actual bill. A 2 GB container limit does not mean it continuously uses 2 GB. Scylla, RabbitMQ, API, and TUI usage all contribute; monitor Railway Usage after startup.</p>
+</section>
+<section id="sources">
+<h2>References and assumptions</h2>
+<ul class="sources">
+<li><a href="https://docs.railway.com/pricing/plans">Railway plans and resource limits</a></li>
+<li><a href="https://docs.railway.com/pricing">Railway resource pricing</a></li>
+<li><a href="https://docs.railway.com/volumes/reference">Railway persistent volume sizes and resizing</a></li>
+<li><a href="https://docs.railway.com/networking/private-networking">Railway private networking</a></li>
+<li><a href="https://docs.scylladb.com/manual/branch-2026.4/operating-scylla/procedures/tips/best-practices-scylla-on-docker.html">ScyllaDB Docker resource configuration</a></li>
+</ul>
+<p class="subtle">This is a single-node development plan. Resource suggestions require validation against your workload. The observed errors and verified host fingerprint come from this deployment's diagnostic session; remaining settings are proposed configuration.</p>
+</section>
+</main>
+<footer><div class="wrap">FRNKSTN · Deployment plan · Static reference, no live infrastructure controls. Use your browser's Print command to save a PDF.</div></footer>
+</body>
+</html>

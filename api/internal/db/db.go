@@ -24,7 +24,7 @@ func New(dbURL, dbUser, dbPassword string) (*DB, error) {
 
 	session, err := gocqlx.WrapSession(cluster.CreateSession())
 	if err != nil {
-		return &DB{}, fmt.Errorf("error initializing DB: %v", err)
+		return nil, fmt.Errorf("error initializing DB: %w", err)
 	}
 
 	return &DB{Session: &session}, nil

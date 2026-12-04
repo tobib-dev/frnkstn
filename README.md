@@ -100,20 +100,22 @@ login x-access-token
 password YOUR_GITHUB_TOKEN
 ```
 
-Store that file outside the repository with permissions `0600`, then build:
+Store that file outside the repository as `~/.netrc-frnkstn-build` with permissions
+`0600`, then build. Keeping build credentials out of `~/.netrc` lets Git use your
+normal GitHub credentials when pushing:
 
 ```sh
-docker build --secret id=netrc,src="$HOME/.netrc" --target api -t frnkstn-api .
-docker build --secret id=netrc,src="$HOME/.netrc" --target tui -t frnkstn-tui .
+docker build --secret id=netrc,src="$HOME/.netrc-frnkstn-build" --target api -t frnkstn-api .
+docker build --secret id=netrc,src="$HOME/.netrc-frnkstn-build" --target tui -t frnkstn-tui .
 ```
 
 Credentials are mounted only during the build. Local `.env` files, SSH keys,
 logs, and `go.work` are excluded from the build context. The images use the
 published proto version in `go.mod` and run as a non-root user.
 
-On Linux, use host networking because the API connects to ScyllaDB on localhost
-and the TUI connects to the API on localhost. Start ScyllaDB and RabbitMQ
-first, then supply runtime configuration through your `.env` file:
+For local development on Linux, use host networking to reach services running on
+your host. Start ScyllaDB and RabbitMQ first, then supply runtime configuration
+through your `.env` file:
 
 ```sh
 docker run --rm --network host --env-file .env \
@@ -123,8 +125,14 @@ docker run --rm --network host --env-file .env \
 ```
 
 The default API and TUI ports are `50051` and `2222`; `API_PORT` and `TUI_PORT`
-in `.env` override them. Both containers must use the same `API_PORT`. The API
-also needs `SIGNING_KEY` (at least 32 bytes), `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
+in `.env` override them. Set `API_ADDRESS` on the TUI to the API's full `host:port`
+address. For example, with `API_PORT=8084`, use `API_ADDRESS=localhost:8084`
+locally or `API_ADDRESS=frnkstn-api.railway.internal:8084` on Railway. Use the
+actual private hostname and listening port of your API service. The TUI Docker
+image defaults to `API_ADDRESS=localhost:50051`; running from source requires
+`API_ADDRESS` in `.env` or the process environment.
+
+The API also needs `SIGNING_KEY` (at least 32 bytes), `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
 and `RABBITMQ_BROKER_URI`. Set `LOGS_TOKEN` to enable adapter access and
 `GITHUB_CLIENT_ID` for SSH sign-in. The TUI image includes an empty parent
 `.env` file for its startup loader; actual values come from `--env-file`.
