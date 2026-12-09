@@ -128,6 +128,83 @@ func (s *messagesTestServer) SubscribeMessages(
 	)
 }
 
+func TestMessagesListRefreshesWhileBrowsing(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &messagesTestServer{}
+	server := grpc.NewServer()
+	dmsv1.RegisterDMServiceServer(server, service)
+	friendsv1.RegisterFriendServiceServer(server, service)
+	t.Cleanup(server.Stop)
+	go server.Serve(listener)
+
+	home := newHomeModel(80, 24)
+	home.user = userInfo{userID: "user"}
+	home.apiAddress = listener.Addr().String()
+	home.state = homeViewingMessages
+	home.messages = newMessagesModel(80, 24, "user", bearerToken{}, home.apiAddress)
+	home.messages, _ = home.messages.Update(messagesLoadedMsg{})
+	for range 2 {
+		updated, cmd := home.Update(notificationsPollTickMsg{})
+		home = updated
+		batch, ok := cmd().(tea.BatchMsg)
+		if !ok || len(batch) != 3 {
+			t.Fatal("notification poll did not schedule conversation and friend refreshes")
+		}
+		home, _ = home.Update(batch[1]())
+		home, _ = home.Update(batch[2]())
+		if home.state != homeViewingMessages || home.messages.state != messagesBrowsing {
+			t.Fatal("refresh navigated away from the messages list")
+		}
+		if !service.requestedMessages || len(home.messages.list.Items()) != 2 ||
+			!strings.Contains(home.View().Content, "alice") {
+			t.Fatal("incoming conversation was not displayed with its friend's name")
+		}
+	}
+
+	for _, state := range []messagesState{
+		messagesChoosingFriend, messagesComposing, messagesSending, messagesViewingConversation,
+	} {
+		home.messages.state = state
+		home.messages.input.SetValue("draft")
+		home, cmd := home.Update(notificationsPollTickMsg{})
+		if _, batched := cmd().(tea.BatchMsg); batched {
+			t.Fatalf("poll refreshed messages in state %v", state)
+		}
+		if home.messages.state != state || home.messages.input.Value() != "draft" {
+			t.Fatalf("poll disturbed the message editor in state %v", state)
+		}
+	}
+}
+
+func TestMessagesRefreshPreservesSelectionAndConversation(t *testing.T) {
+	model := newMessagesModel(80, 24, "user", bearerToken{}, "")
+	previous := &dmsv1.DirectMessageMetadata{DmId: "previous"}
+	model, _ = model.Update(messagesLoadedMsg{items: []*dmsv1.DirectMessageMetadata{previous}})
+	model.list.Select(1)
+	refreshed := messagesLoadedMsg{items: []*dmsv1.DirectMessageMetadata{
+		{DmId: "incoming"}, previous,
+	}}
+	model, _ = model.Update(refreshed)
+	if selected := model.list.SelectedItem().(directMessageListItem); selected.metadata.GetDmId() != "previous" {
+		t.Fatal("background refresh changed the selected conversation")
+	}
+
+	model, _ = model.openConversation(previous)
+	model.input.SetValue("draft")
+	model.errorText = "conversation status"
+	for _, msg := range []tea.Msg{refreshed, messagesLoadFailedMsg{}, messageFriendsLoadFailedMsg{}} {
+		model, _ = model.Update(msg)
+		if !model.loading || model.state != messagesViewingConversation ||
+			model.selectedDM != previous || model.input.Value() != "draft" ||
+			model.errorText != "conversation status" {
+			t.Fatal("list refresh disturbed a conversation opened while the refresh was in flight")
+		}
+	}
+}
+
 func TestMessagesOptionLoadsMetadataAndStartsMessage(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

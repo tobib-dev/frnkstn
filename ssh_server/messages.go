@@ -213,13 +213,21 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case messagesLoadedMsg:
-		m.loading = false
-		m.errorText = ""
+		if m.state != messagesViewingConversation {
+			m.loading = false
+		}
+		if m.state == messagesBrowsing {
+			m.errorText = ""
+		}
 		m.metadata = msg.items
 		return m, m.setMessageItems()
 	case messagesLoadFailedMsg:
-		m.loading = false
-		m.errorText = "Could not load messages."
+		if m.state != messagesViewingConversation {
+			m.loading = false
+		}
+		if m.state == messagesBrowsing {
+			m.errorText = "Could not load messages."
+		}
 		return m, nil
 	case messageFriendsLoadedMsg:
 		m.loadingFriends = false
@@ -238,7 +246,9 @@ func (m messagesModel) Update(msg tea.Msg) (messagesModel, tea.Cmd) {
 		return m, m.setMessageItems()
 	case messageFriendsLoadFailedMsg:
 		m.loadingFriends = false
-		m.errorText = "Could not load friends."
+		if m.state == messagesBrowsing || m.state == messagesChoosingFriend {
+			m.errorText = "Could not load friends."
+		}
 		return m, nil
 	case messageSentMsg:
 		if msg.ongoing {
@@ -550,11 +560,20 @@ func (m messagesModel) openConversation(metadata *dmsv1.DirectMessageMetadata) (
 }
 
 func (m *messagesModel) setMessageItems() tea.Cmd {
+	selected, _ := m.list.SelectedItem().(directMessageListItem)
+	selectedIndex := 0
 	items := []list.Item{newMessageItem{}}
 	for _, item := range m.metadata {
 		items = append(items, directMessageListItem{metadata: item, name: m.friendNames[item.GetDmId()], location: m.location})
+		if selected.metadata != nil && item.GetDmId() == selected.metadata.GetDmId() {
+			selectedIndex = len(items) - 1
+		}
 	}
-	return m.list.SetItems(items)
+	cmd := m.list.SetItems(items)
+	if m.list.FilterState() == list.Unfiltered {
+		m.list.Select(selectedIndex)
+	}
+	return cmd
 }
 
 func (m messagesModel) isViewing(dmID string) bool {
