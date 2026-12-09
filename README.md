@@ -151,6 +151,12 @@ Connect with an SSH key, for example:
 ssh -i ~/.ssh/id_ed25519 -p 2222 user@your-host
 ```
 
+New accounts choose a timezone (for example, `America/Chicago`) and a location
+during sign-up. Existing users can set or change both fields on the Profile page.
+Message times use the saved timezone; accounts without one show UTC until updated.
+Migration `026_user_timezones.cql` adds the profile columns. The database role
+running migrations needs `ALTER` on `frnkstn.users` while it runs.
+
 The first connection requires GitHub OAuth. Once it succeeds, the API stores the
 verified key's SHA-256 fingerprint and account ID in ScyllaDB. Later connections
 with that key sign in automatically, including after server restarts or session

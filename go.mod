@@ -12,7 +12,7 @@ require (
 	github.com/gocql/gocql v1.7.0
 	github.com/joho/godotenv v1.5.1
 	github.com/scylladb/gocqlx/v3 v3.0.4
-	github.com/tobib-dev/frnkstn-proto v0.0.0-20261128201048-7f7ab31ee773
+	github.com/tobib-dev/frnkstn-proto v0.0.0-20261204204328-1b7d5c898b0f
 	google.golang.org/grpc v1.79.3
 )
 

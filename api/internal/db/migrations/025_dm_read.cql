@@ -1,0 +1,1 @@
+-- CALL ensure_dm_read;

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata"
 
 	"github.com/gocql/gocql"
 	usersV1 "github.com/tobib-dev/frnkstn-proto/users/v1"
@@ -28,9 +30,14 @@ func (serv *UserService) CreateUser(
 	guest *usersV1.CreateUserRequest,
 ) (*usersV1.CreateUserResponse, error) {
 	username := strings.TrimSpace(guest.Username)
+	location := strings.TrimSpace(guest.Location)
+	timezone := strings.TrimSpace(guest.Timezone)
 	userID := gocql.TimeUUID()
 	if username == "" {
 		return nil, status.Error(codes.InvalidArgument, "username is required")
+	}
+	if (location != "" || timezone != "") && (location == "" || !validTimezone(timezone)) {
+		return nil, status.Error(codes.InvalidArgument, "location and a valid timezone are required")
 	}
 	existingUserID, err := serv.store.GetUserIDByUsername(ctx, username)
 	if err != nil && !errors.Is(err, gocql.ErrNotFound) {
@@ -51,6 +58,8 @@ func (serv *UserService) CreateUser(
 		GitHubID: githubID,
 		Name:     guest.Name,
 		Username: username,
+		Timezone: timezone,
+		Location: location,
 	})
 	if err != nil {
 		serv.cfg.logger.Error("failed to create user", "error", err)
@@ -60,16 +69,22 @@ func (serv *UserService) CreateUser(
 	return &usersV1.CreateUserResponse{UserId: user.ID.String(), Name: user.Name, Username: user.Username}, nil
 }
 
-/*
- * Since the only field that can be updated are the username,
- * and name we only need to handle that field in the update request.
- */
+func validTimezone(name string) bool {
+	if name == "" || name == "Local" {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
 func (serv *UserService) UpdateUser(
 	ctx context.Context,
 	req *usersV1.UpdateUserRequest,
 ) (*usersV1.UpdateUserResponse, error) {
 	username := strings.TrimSpace(req.Username)
 	name := strings.TrimSpace(req.Name)
+	timezone := strings.TrimSpace(req.Timezone)
+	location := strings.TrimSpace(req.Location)
 	if username == "" || name == "" {
 		return nil, status.Error(codes.InvalidArgument, "username and name are required")
 	}
@@ -85,8 +100,13 @@ func (serv *UserService) UpdateUser(
 	if err != nil {
 		return nil, status.Error(codes.NotFound, "user not found")
 	}
+	if timezone == "" && location == "" {
+		timezone, location = user.Timezone, user.Location
+	} else if location == "" || !validTimezone(timezone) {
+		return nil, status.Error(codes.InvalidArgument, "location and a valid timezone are required")
+	}
 
-	updatedUser, err := serv.store.UpdateUser(ctx, user, db.UpdateUserParams{Username: username, Name: name})
+	updatedUser, err := serv.store.UpdateUser(ctx, user, db.UpdateUserParams{Username: username, Name: name, Timezone: timezone, Location: location})
 	if err != nil {
 		serv.cfg.logger.Error("failed to update user", "error", err, "location", "UpdateUser")
 		return nil, status.Error(codes.Internal, "failed to update user")
@@ -95,6 +115,8 @@ func (serv *UserService) UpdateUser(
 		UserId:   updatedUser.ID.String(),
 		Username: updatedUser.Username,
 		Name:     updatedUser.Name,
+		Timezone: updatedUser.Timezone,
+		Location: updatedUser.Location,
 	}, nil
 }
 
@@ -117,6 +139,8 @@ func (serv *UserService) GetUser(
 		UserId:   user.ID.String(),
 		Username: user.Username,
 		Name:     user.Name,
+		Timezone: user.Timezone,
+		Location: user.Location,
 	}, nil
 }
 

@@ -13,6 +13,8 @@ type User struct {
 	GitHubID int64      `db:"github_id"`
 	Name     string     `db:"name"`
 	Username string     `db:"username"`
+	Timezone string     `db:"timezone"`
+	Location string     `db:"location"`
 }
 
 type UserStore interface {
@@ -51,6 +53,8 @@ var usersMetadata = table.Metadata{
 		"github_id",
 		"name",
 		"username",
+		"timezone",
+		"location",
 	},
 	PartKey: []string{"id"},
 }
@@ -76,6 +80,8 @@ type UserByUsername struct {
 type UpdateUserParams struct {
 	Username string
 	Name     string
+	Timezone string
+	Location string
 }
 
 func (db *DB) GetUserByGitHubID(ctx context.Context, githubID int64) (User, error) {
@@ -89,6 +95,7 @@ func (db *DB) GetUserByGitHubID(ctx context.Context, githubID int64) (User, erro
 	}
 	return User{
 		ID:       usr.UserID,
+		GitHubID: usr.GitHubID,
 		Name:     usr.Name,
 		Username: usr.Username,
 	}, nil
@@ -121,13 +128,15 @@ func (db *DB) CreateUser(ctx context.Context, user User) (User, error) {
 	batch := db.Session.ContextBatch(ctx, gocql.LoggedBatch)
 
 	userInsert := qb.Insert(usersMetadata.Name).
-		Columns("id", "github_id", "name", "username").
+		Columns("id", "github_id", "name", "username", "timezone", "location").
 		Query(*db.Session)
 	if err := batch.BindMap(userInsert, qb.M{
 		"id":        user.ID,
 		"github_id": user.GitHubID,
 		"name":      user.Name,
 		"username":  user.Username,
+		"timezone":  user.Timezone,
+		"location":  user.Location,
 	}); err != nil {
 		return User{}, err
 	}
@@ -167,15 +176,17 @@ func (db *DB) CreateUser(ctx context.Context, user User) (User, error) {
 func (db *DB) UpdateUser(ctx context.Context, user User, args UpdateUserParams) (User, error) {
 	batch := db.Session.ContextBatch(ctx, gocql.LoggedBatch)
 
-	// Update the user's username and name in the users table
+	// Update the user's profile in the users table
 	query := qb.Update(usersMetadata.Name).
-		Set("username", "name").
+		Set("username", "name", "timezone", "location").
 		Where(qb.Eq("id")).
 		Query(*db.Session)
 	if err := batch.BindMap(query, qb.M{
 		"id":       user.ID,
 		"username": args.Username,
 		"name":     args.Name,
+		"timezone": args.Timezone,
+		"location": args.Location,
 	}); err != nil {
 		return User{}, err
 	}
@@ -219,6 +230,8 @@ func (db *DB) UpdateUser(ctx context.Context, user User, args UpdateUserParams) 
 	}
 	user.Username = args.Username
 	user.Name = args.Name
+	user.Timezone = args.Timezone
+	user.Location = args.Location
 	return user, nil
 }
 

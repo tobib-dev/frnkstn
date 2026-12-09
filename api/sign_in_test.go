@@ -64,6 +64,8 @@ func (s *testUserStore) UpdateUser(
 	}
 	user.Name = params.Name
 	user.Username = params.Username
+	user.Timezone = params.Timezone
+	user.Location = params.Location
 	s.user = user
 	return user, nil
 }
@@ -175,6 +177,8 @@ func TestCreateUserGeneratesLocalID(t *testing.T) {
 			GithubUserId: "123",
 			Username:     " alice ",
 			Name:         "Alice",
+			Timezone:     "America/Chicago",
+			Location:     "Chicago",
 		},
 	)
 	if err != nil {
@@ -183,8 +187,41 @@ func TestCreateUserGeneratesLocalID(t *testing.T) {
 	if store.user.GitHubID != 123 ||
 		store.user.Username != "alice" ||
 		store.user.Name != "Alice" ||
+		store.user.Timezone != "America/Chicago" ||
+		store.user.Location != "Chicago" ||
 		resp.UserId != store.user.ID.String() {
 		t.Fatal("user was not created with a backend-generated ID")
+	}
+}
+
+func TestCreateUserRejectsInvalidTimezone(t *testing.T) {
+	service := &UserService{cfg: &Config{logger: slog.Default()}, store: &testUserStore{}}
+	for _, timezone := range []string{"", "Local", "invalid/timezone"} {
+		_, err := service.CreateUser(context.Background(), &usersV1.CreateUserRequest{
+			GithubUserId: "123", Username: "alice", Name: "Alice", Timezone: timezone, Location: "Chicago",
+		})
+		if status.Code(err) != codes.InvalidArgument {
+			t.Fatalf("timezone %q: got %v", timezone, err)
+		}
+	}
+}
+
+func TestUpdateUserKeepsTimezoneForOlderClients(t *testing.T) {
+	user := db.User{ID: gocql.TimeUUID(), Name: "Alice", Username: "alice", Timezone: "America/Chicago", Location: "Chicago"}
+	store := &testUserStore{user: user}
+	service := &UserService{cfg: &Config{logger: slog.Default(), signingKey: apiTestSigningKey}, store: store}
+	response, err := service.UpdateUser(authenticatedTestContext(user.ID), &usersV1.UpdateUserRequest{Name: "Alice B", Username: "alice"})
+	if err != nil || store.user.Timezone != user.Timezone || store.user.Location != user.Location || response.Timezone != user.Timezone {
+		t.Fatalf("legacy profile update lost timezone or location: %v, %+v", err, store.user)
+	}
+}
+
+func TestGetUserReturnsSavedTimezone(t *testing.T) {
+	user := db.User{ID: gocql.TimeUUID(), Timezone: "America/Chicago", Location: "Chicago"}
+	service := &UserService{cfg: &Config{signingKey: apiTestSigningKey}, store: &testUserStore{user: user}}
+	response, err := service.GetUser(authenticatedTestContext(user.ID), &usersV1.GetUserRequest{})
+	if err != nil || response.Timezone != user.Timezone || response.Location != user.Location {
+		t.Fatalf("saved profile fields were not returned: %v, %+v", err, response)
 	}
 }
 
