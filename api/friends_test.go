@@ -107,6 +107,48 @@ func TestGetFriendsIdentifiesRequester(t *testing.T) {
 	}
 }
 
+func TestFriendPresenceAndLocation(t *testing.T) {
+	requester, recipient := gocql.TimeUUID(), gocql.TimeUUID()
+	friend := db.Friend{ID: gocql.TimeUUID(), UserID: requester, FriendID: recipient, Status: "accepted"}
+	for _, viewer := range []gocql.UUID{requester, recipient} {
+		other := recipient
+		if viewer == recipient {
+			other = requester
+		}
+		for _, presence := range []struct {
+			seenAt time.Time
+			online bool
+		}{{time.Now(), true}, {time.Now().Add(-time.Minute), false}, {}} {
+			service := &FriendService{
+				cfg:   &Config{logger: slog.Default(), signingKey: apiTestSigningKey},
+				store: &testFriendStore{friend: friend, listed: []db.Friend{friend}},
+				users: &testUserStore{user: db.User{
+					ID: other, Username: "other", Location: "Chicago, IL",
+				}, lastSeen: presence.seenAt},
+			}
+			ctx := authenticatedTestContext(viewer)
+			list, err := service.GetFriends(ctx, &friendsv1.GetFriendsRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := service.GetFriend(ctx, &friendsv1.GetFriendRequest{FriendshipId: friend.ID.String()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range []*friendsv1.GetFriendsItem{list.Items[0], result.Item} {
+				if item.FriendUsername != "other" || item.FriendLocation != "Chicago, IL" ||
+					item.FriendOnline != presence.online {
+					t.Fatalf("wrong friend details for viewer %v: %+v", viewer, item)
+				}
+			}
+			service.users = &testUserStore{user: db.User{ID: other}, err: errors.New("database unavailable")}
+			if _, err := service.GetFriends(ctx, &friendsv1.GetFriendsRequest{}); status.Code(err) != codes.Internal {
+				t.Fatalf("profile lookup failure was hidden: %v", err)
+			}
+		}
+	}
+}
+
 func TestGetFriendUsesFriendshipID(t *testing.T) {
 	userID, friendID := gocql.TimeUUID(), gocql.TimeUUID()
 	store := &testFriendStore{
@@ -119,6 +161,8 @@ func TestGetFriendUsesFriendshipID(t *testing.T) {
 		},
 	}
 	service := &FriendService{cfg: &Config{logger: slog.Default(), signingKey: apiTestSigningKey}, store: store}
+
+	service.users = &testUserStore{user: db.User{ID: friendID, Username: "bob"}}
 
 	response, err := service.GetFriend(
 		authenticatedTestContext(

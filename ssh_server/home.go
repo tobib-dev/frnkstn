@@ -174,6 +174,12 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 				fetchMessageFriends(m.session.internalAccessToken, m.apiAddress),
 			)
 		}
+		if m.state == homeViewingMessages && m.messages.state == messagesViewingConversation {
+			return m, tea.Batch(
+				pollNotifications(m.session.internalAccessToken, m.apiAddress),
+				fetchMessageFriends(m.session.internalAccessToken, m.apiAddress),
+			)
+		}
 		return m, pollNotifications(m.session.internalAccessToken, m.apiAddress)
 	case enterFriendsMsg:
 		m.state = homeAddingFriend

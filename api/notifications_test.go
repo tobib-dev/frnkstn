@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -11,7 +12,9 @@ import (
 	ntfnV1 "github.com/tobib-dev/frnkstn-proto/notifications/v1"
 	"github.com/tobib-dev/frnkstn/api/internal/db"
 	"github.com/tobib-dev/frnkstn/api/internal/messaging"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 type testNotificationStore struct {
@@ -202,6 +205,7 @@ func TestMessageNotificationLifecycle(t *testing.T) {
 			signingKey: apiTestSigningKey,
 		},
 		store: store,
+		users: &testUserStore{},
 	}
 
 	_, err := service.AddMsgN10N(context.Background(), &ntfnV1.AddMsgN10NRequest{Item: &ntfnV1.MsgN10NItem{
@@ -272,6 +276,7 @@ func TestFriendNotificationLifecycle(t *testing.T) {
 			signingKey: apiTestSigningKey,
 		},
 		store: store,
+		users: &testUserStore{},
 	}
 
 	_, err := service.AddFriendN10N(
@@ -343,10 +348,19 @@ func TestSubscribeReturnsUnseenNotifications(t *testing.T) {
 			signingKey: apiTestSigningKey,
 		},
 		store: store,
+		users: &testUserStore{},
 	}
 
 	if err := service.Subscribe(&ntfnV1.SubscribeRequest{}, stream); err != nil {
 		t.Fatal(err)
+	}
+	users := service.users.(*testUserStore)
+	if users.presenceUser != userID || users.lastSeen.IsZero() {
+		t.Fatal("notification polling did not record the authenticated user's presence")
+	}
+	users.err = errors.New("database unavailable")
+	if err := service.Subscribe(&ntfnV1.SubscribeRequest{}, stream); status.Code(err) != codes.Internal {
+		t.Fatalf("presence update failure was hidden: %v", err)
 	}
 	if len(
 		stream.items,
@@ -366,6 +380,7 @@ func TestReadMessageNotificationIsRemovedWhenAdded(t *testing.T) {
 	service := &notificationService{
 		cfg:   &Config{logger: slog.Default()},
 		store: store,
+		users: &testUserStore{},
 		messages: testNotificationMessageStore{
 			messages: map[gocql.UUID]db.DM{
 				messageID: {
@@ -403,6 +418,7 @@ func TestSubscribeLoadsNotificationTypesConcurrently(t *testing.T) {
 			signingKey: apiTestSigningKey,
 		},
 		store: store,
+		users: &testUserStore{},
 	}
 	done := make(chan error, 1)
 	go func() {

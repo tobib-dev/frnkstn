@@ -20,7 +20,7 @@ func (db *DB) Migrate(ctx context.Context) error {
 		return fmt.Errorf("load migrations: %w", err)
 	}
 	previous := migrate.Callback
-	migrate.Callback = ensureDMRead
+	migrate.Callback = migrationCallback
 	defer func() { migrate.Callback = previous }()
 
 	if err := migrate.FromFS(ctx, *db.Session, migrations); err != nil {
@@ -28,6 +28,18 @@ func (db *DB) Migrate(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func migrationCallback(ctx context.Context, session gocqlx.Session, event migrate.CallbackEvent, name string) error {
+	if event != migrate.CallComment || name != "check_user_presence" {
+		return ensureDMRead(ctx, session, event, name)
+	}
+	// Keep 027's callback name and file unchanged for recorded migration checksums.
+	schema, err := migrationFiles.ReadFile("migrations/028_user_presence_table.cql")
+	if err != nil {
+		return fmt.Errorf("read presence schema: %w", err)
+	}
+	return session.ContextQuery(ctx, string(schema), nil).ExecRelease()
 }
 
 func ensureDMRead(ctx context.Context, session gocqlx.Session, event migrate.CallbackEvent, name string) error {

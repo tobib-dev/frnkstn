@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/gocql/gocql"
 	"github.com/scylladb/gocqlx/v3/qb"
@@ -21,6 +22,8 @@ type UserStore interface {
 	GetUserByGitHubID(context.Context, int64) (User, error)
 	GetUserIDByUsername(context.Context, string) (gocql.UUID, error)
 	GetUserByID(context.Context, gocql.UUID) (User, error)
+	TouchUserPresence(context.Context, gocql.UUID, time.Time) error
+	GetUserPresence(context.Context, gocql.UUID) (time.Time, error)
 	CreateUser(context.Context, User) (User, error)
 	UpdateUser(context.Context, User, UpdateUserParams) (User, error)
 	DeleteUser(context.Context, User) error

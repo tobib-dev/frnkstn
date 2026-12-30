@@ -28,8 +28,12 @@ func conversationView(title, history, input, notice, help string, width, height,
 		footer += "\n" + ansi.Wrap(notice, width, "")
 	}
 	footer += "\n" + ansi.Wrap(help, width, "")
-	header := ansi.Truncate(title, width, "")
-	available := height - strings.Count(footer, "\n") - 2
+	headerLines := strings.Split(title, "\n")
+	for i, line := range headerLines {
+		headerLines[i] = ansi.Truncate(line, width, "")
+	}
+	header := strings.Join(headerLines, "\n")
+	available := height - strings.Count(footer, "\n") - len(headerLines) - 1
 	if available < 1 {
 		lines := strings.Split(footer, "\n")
 		// Preserve the composer even in a very short terminal.

@@ -124,10 +124,8 @@ github.com/spaolacci/murmur3 v1.1.0 h1:7c1g84S4BPRrfL5Xrdp6fOJ206sU9y293DDHaoy0b
 github.com/spaolacci/murmur3 v1.1.0/go.mod h1:JwIasOWyU6f++ZhiEuf87xNszmSA2myDM2Kzu9HwQUA=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/tobib-dev/frnkstn-proto v0.0.0-20261128201048-7f7ab31ee773 h1:fwf7XfsTsmTtiWtNbw1ef+YElk9/Vw7qRT9t8fadY20=
-github.com/tobib-dev/frnkstn-proto v0.0.0-20261128201048-7f7ab31ee773/go.mod h1:XQwSJYzcvVNmDl2Edx7mOkaAMjrdRnKUa2EtUsSXraU=
-github.com/tobib-dev/frnkstn-proto v0.0.0-20261204204328-1b7d5c898b0f h1:1BtMiicffsghEXFPZjA9V8pbWfOpkt3w52o+05nsr30=
-github.com/tobib-dev/frnkstn-proto v0.0.0-20261204204328-1b7d5c898b0f/go.mod h1:XQwSJYzcvVNmDl2Edx7mOkaAMjrdRnKUa2EtUsSXraU=
+github.com/tobib-dev/frnkstn-proto v0.0.0-20261230045325-1f56f53b2d14 h1:Y/WfHITbajddBZAaMiFerXbskzjB+ORR8LdIsMvWZIg=
+github.com/tobib-dev/frnkstn-proto v0.0.0-20261230045325-1f56f53b2d14/go.mod h1:XQwSJYzcvVNmDl2Edx7mOkaAMjrdRnKUa2EtUsSXraU=
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e h1:JVG44RsyaB9T2KIHavMF/ppJZNG9ZpyihvCd0w101no=
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e/go.mod h1:RbqR21r5mrJuqunuUZ/Dhy/avygyECGrLceyNeo4LiM=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=

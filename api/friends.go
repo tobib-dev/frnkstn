@@ -22,6 +22,8 @@ type FriendService struct {
 	friendsv1.UnimplementedFriendServiceServer
 }
 
+const userPresenceLifetime = 30 * time.Second
+
 func NewFriendService(cfg *Config) *FriendService {
 	return &FriendService{
 		cfg:   cfg,
@@ -189,15 +191,17 @@ func (s *FriendService) GetFriends(
 	}
 	items := make([]*friendsv1.GetFriendsItem, 0, len(friends))
 	for _, friend := range friends {
-		item := friendItem(friend)
 		// ponytail: one canonical lookup per row; store requester_id in the index if friend lists become large.
 		friendship, err := s.store.GetFriend(ctx, friend.ID)
 		if err != nil {
 			s.cfg.logger.Error("failed to get friendship", "error", err, "friendship_id", friend.ID)
 			return nil, status.Error(codes.Internal, "could not get friends")
 		}
-		item.UserId = friendship.UserID.String()
-		item.FriendId = friendship.FriendID.String()
+		friend.UserID, friend.FriendID = friendship.UserID, friendship.FriendID
+		item, err := s.friendItem(ctx, friend, userID)
+		if err != nil {
+			return nil, err
+		}
 		items = append(items, item)
 	}
 	s.cfg.logger.Info("friends retrieved", "user_id", userID, "count", len(items))
@@ -229,7 +233,11 @@ func (s *FriendService) GetFriend(
 		return nil, status.Error(codes.PermissionDenied, "friendship does not belong to user")
 	}
 	logger.Info("friend retrieved", "friendship_id", friendship.ID)
-	return &friendsv1.GetFriendResponse{Item: friendItem(friendship)}, nil
+	item, err := s.friendItem(ctx, friendship, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &friendsv1.GetFriendResponse{Item: item}, nil
 }
 
 func (s *FriendService) RemoveFriend(
@@ -312,12 +320,34 @@ func userLookupError(err error) error {
 	return status.Error(codes.Internal, "could not get user")
 }
 
-func friendItem(friend db.Friend) *friendsv1.GetFriendsItem {
-	return &friendsv1.GetFriendsItem{
+func (s *FriendService) friendItem(
+	ctx context.Context, friend db.Friend, userID gocql.UUID,
+) (*friendsv1.GetFriendsItem, error) {
+	item := &friendsv1.GetFriendsItem{
 		UserId:         friend.UserID.String(),
 		FriendshipId:   friend.ID.String(),
 		FriendId:       friend.FriendID.String(),
 		FriendUsername: friend.FriendName,
 		Status:         friend.Status,
 	}
+	if friend.Status == "accepted" {
+		otherID := friend.FriendID
+		if otherID == userID {
+			otherID = friend.UserID
+		}
+		profile, err := s.users.GetUserByID(ctx, otherID)
+		if err != nil {
+			s.cfg.logger.Error("failed to get friend profile", "friend_id", otherID, "error", err)
+			return nil, userLookupError(err)
+		}
+		item.FriendUsername = profile.Username
+		item.FriendLocation = profile.Location
+		lastSeen, err := s.users.GetUserPresence(ctx, otherID)
+		if err != nil {
+			s.cfg.logger.Error("failed to get friend presence", "friend_id", otherID, "error", err)
+			return nil, status.Error(codes.Internal, "could not get friend presence")
+		}
+		item.FriendOnline = !lastSeen.IsZero() && time.Since(lastSeen) < userPresenceLifetime
+	}
+	return item, nil
 }

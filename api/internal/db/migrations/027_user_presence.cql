@@ -1,0 +1,1 @@
+-- CALL check_user_presence;

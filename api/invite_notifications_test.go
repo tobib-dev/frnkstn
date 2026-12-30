@@ -27,7 +27,7 @@ func TestInvitePublishesToRecipientAndFallsBack(t *testing.T) {
 			if fallback {
 				broker.publishErr = errors.New("offline")
 			}
-			service.n10n = &notificationService{cfg: service.cfg, store: store, broker: broker}
+			service.n10n = &notificationService{cfg: service.cfg, store: store, broker: broker, users: service.users}
 			_, err := service.InviteMember(authenticatedTestContext(owner), &serversv1.InviteMemberRequest{
 				ServerId: members.member.ServerID.String(), MemberId: recipient.String(),
 			})

@@ -113,6 +113,30 @@ Credentials are mounted only during the build. Local `.env` files, SSH keys,
 logs, and `go.work` are excluded from the build context. The images use the
 published proto version in `go.mod` and run as a non-root user.
 
+To rebuild an image, push its `latest` tag to Docker Hub, and ask Railway to
+pull and deploy it, run:
+
+```sh
+./scripts/deploy-image.sh yourname/frnkstn-api PROJECT_ID ENVIRONMENT_ID SERVICE_ID
+```
+
+The default Docker target is `api`; pass `tui` as the fifth argument for the SSH
+image. Docker and the Railway CLI must already be authenticated, and `jq` must
+be installed. The Railway CLI must support `api` and `redeploy --from-source`.
+Configure the selected Railway service to use that same Docker Hub image's
+`latest` tag beforehand, including registry credentials for private images.
+The script verifies the image source and project before building and never
+changes the service's source configuration or local Railway link.
+
+Build credentials default to `~/.netrc-frnkstn-build`; set `NETRC_FILE` to use a
+different file. Builds target `linux/amd64` and use the existing Dockerfile and
+BuildKit secret. Publish and pin shared protobuf changes first: Docker builds
+use `GOWORK=off` and cannot use unpublished changes in the sibling workspace.
+The script stops on errors and prints the command to inspect deployment status;
+a deployment request does not mean the application is healthy yet.
+Test the script without building, pushing, or deploying with
+`python3 scripts/test_deploy_image.py`.
+
 For local development on Linux, use host networking to reach services running on
 your host. Start ScyllaDB and RabbitMQ first, then supply runtime configuration
 through your `.env` file:
@@ -154,8 +178,34 @@ ssh -i ~/.ssh/id_ed25519 -p 2222 user@your-host
 New accounts choose a timezone (for example, `America/Chicago`) and a location
 during sign-up. Existing users can set or change both fields on the Profile page.
 Message times use the saved timezone; accounts without one show UTC until updated.
-Migration `026_user_timezones.cql` adds the profile columns. The database role
-running migrations needs `ALTER` on `frnkstn.users` while it runs.
+Migration `026_user_timezones.cql` adds the profile columns. It must already be
+applied and recorded by the migration runner before starting the API with a role
+that lacks `ALTER`. Adding the columns manually alone does not record migration
+completion.
+
+Direct-message headers show the friend's username, online status, and profile
+location. The existing notification poll updates the authenticated user's
+`user_presence` row every five seconds. Rows expire after 30 seconds without
+a heartbeat, including after a disconnect or sign-out. Status and location
+refresh while a conversation is open.
+
+Presence uses a separate table and does not require `users.last_seen` or
+`ALTER` permission on `users`. Migration `027` retains its original callback
+and checksum; the callback now creates `user_presence` if it is missing.
+Migration `028_user_presence_table.cql` also creates the table for installations
+where `027` is already marked complete. Both paths are safe to retry. The API
+role needs `CREATE` on the keyspace and `SELECT`/`MODIFY` on `user_presence`,
+as well as its existing migration bookkeeping permissions. No migration-history
+reset or manual `ALTER TABLE` is needed for this fix. Older `users.last_seen`
+columns can remain unused. Keep recorded migration files unchanged.
+
+The restricted-role migration regression can be run against local ScyllaDB with
+`FRNKSTN_TEST_SCYLLA=127.0.0.1 go test ./api/internal/db -run TestPresenceMigrationWithoutAlter`.
+It uses the local default administrator account to create and remove isolated
+test keyspaces and API roles; it does not modify the application's keyspace.
+
+The friend location and presence fields are included in the published
+`frnkstn-proto` version pinned in `go.mod`.
 
 The first connection requires GitHub OAuth. Once it succeeds, the API stores the
 verified key's SHA-256 fingerprint and account ID in ScyllaDB. Later connections

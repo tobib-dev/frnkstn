@@ -165,7 +165,7 @@ func TestMessagesListRefreshesWhileBrowsing(t *testing.T) {
 	}
 
 	for _, state := range []messagesState{
-		messagesChoosingFriend, messagesComposing, messagesSending, messagesViewingConversation,
+		messagesChoosingFriend, messagesComposing, messagesSending,
 	} {
 		home.messages.state = state
 		home.messages.input.SetValue("draft")
@@ -176,6 +176,17 @@ func TestMessagesListRefreshesWhileBrowsing(t *testing.T) {
 		if home.messages.state != state || home.messages.input.Value() != "draft" {
 			t.Fatalf("poll disturbed the message editor in state %v", state)
 		}
+	}
+	home.messages.state = messagesViewingConversation
+	home.messages.input.SetValue("draft")
+	home, cmd := home.Update(notificationsPollTickMsg{})
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok || len(batch) != 2 {
+		t.Fatal("open conversation did not schedule a friend presence refresh")
+	}
+	home, _ = home.Update(batch[1]())
+	if home.messages.state != messagesViewingConversation || home.messages.input.Value() != "draft" {
+		t.Fatal("presence refresh disturbed the open conversation")
 	}
 }
 
@@ -303,6 +314,7 @@ func TestOpeningConversationDisplaysHistoryAndIncomingMessage(t *testing.T) {
 	model := newMessagesModel(80, 24, "user", bearerToken{}, apiAddress)
 	model, _ = model.Update(messageFriendsLoadedMsg{items: []*friendsv1.GetFriendsItem{{
 		UserId: "user", FriendshipId: "friendship", FriendId: "friend", FriendUsername: "bob", Status: "accepted",
+		FriendLocation: "Chicago, IL", FriendOnline: true,
 	}}})
 	model, _ = model.Update(messagesLoadedMsg{items: []*dmsv1.DirectMessageMetadata{{
 		DmId: "friendship", LastMessageTime: timestamppb.New(time.Unix(1, 0)),
@@ -344,7 +356,8 @@ func TestOpeningConversationDisplaysHistoryAndIncomingMessage(t *testing.T) {
 	}
 	view := model.View()
 	for _, text := range []string{
-		"Conversation with bob",
+		"bob",
+		"Online · Chicago, IL",
 		"hello from me",
 		"hello from them",
 		"live message",
@@ -352,6 +365,13 @@ func TestOpeningConversationDisplaysHistoryAndIncomingMessage(t *testing.T) {
 		if !strings.Contains(view, text) {
 			t.Fatalf("conversation view missing %q: %q", text, view)
 		}
+	}
+	if strings.Contains(view, "Conversation with") {
+		t.Fatal("conversation heading still contains the old prefix")
+	}
+	model.friendsByDM["friendship"].FriendOnline = false
+	if !strings.Contains(model.View(), "Offline · Chicago, IL") {
+		t.Fatal("conversation heading did not reflect the friend's offline status")
 	}
 	if !strings.Contains(view, "Message:\n") {
 		t.Fatalf("conversation is missing the reply input: %q", view)

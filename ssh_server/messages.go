@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/list"
+	"charm.land/lipgloss/v2"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/log/v2"
@@ -510,7 +511,20 @@ func (m messagesModel) View() string {
 		if m.sending {
 			footer = "Sending…"
 		}
-		return conversationView("Conversation with "+friendName, history.String(), m.input.View(),
+		title := lipgloss.NewStyle().Bold(true).Render(friendName)
+		friend := m.friendsByDM[m.selectedDM.GetDmId()]
+		if friend != nil {
+			presence := "Offline"
+			if friend.GetFriendOnline() {
+				presence = "Online"
+			}
+			location := friend.GetFriendLocation()
+			if location == "" {
+				location = "Location not set"
+			}
+			title += "\n" + presence + " · " + location
+		}
+		return conversationView(title, history.String(), m.input.View(),
 			footer, "Enter send · Shift+Enter newline · PgUp/PgDn scroll · Esc messages", m.width, m.height, m.historyScroll)
 
 	default:

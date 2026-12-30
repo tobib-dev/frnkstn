@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/gocql/gocql"
 	sessionsV1 "github.com/tobib-dev/frnkstn-proto/sessions/v1"
@@ -16,13 +17,24 @@ import (
 )
 
 type testUserStore struct {
-	user     db.User
-	err      error
-	lookedUp int64
-	creates  int
-	updates  int
-	deletes  int
-	users    map[gocql.UUID]db.User
+	user         db.User
+	err          error
+	lookedUp     int64
+	creates      int
+	updates      int
+	deletes      int
+	users        map[gocql.UUID]db.User
+	presenceUser gocql.UUID
+	lastSeen     time.Time
+}
+
+func (s *testUserStore) TouchUserPresence(_ context.Context, userID gocql.UUID, seenAt time.Time) error {
+	s.presenceUser, s.lastSeen = userID, seenAt
+	return s.err
+}
+
+func (s *testUserStore) GetUserPresence(context.Context, gocql.UUID) (time.Time, error) {
+	return s.lastSeen, s.err
 }
 
 func (s *testUserStore) GetUserByGitHubID(_ context.Context, id int64) (db.User, error) {

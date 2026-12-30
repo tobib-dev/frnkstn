@@ -23,6 +23,7 @@ import (
 type notificationService struct {
 	cfg      *Config
 	store    db.NotificationStore
+	users    db.UserStore
 	messages interface {
 		GetMessageByID(context.Context, gocql.UUID) (db.DM, error)
 	}
@@ -37,7 +38,9 @@ const (
 )
 
 func NewNotificationService(cfg *Config) *notificationService {
-	service := &notificationService{cfg: cfg, store: &cfg.db.session, messages: &cfg.db.session}
+	service := &notificationService{
+		cfg: cfg, store: &cfg.db.session, messages: &cfg.db.session, users: &cfg.db.session,
+	}
 	if cfg.brokerURI != "" {
 		service.broker = messaging.NewQueue(cfg.brokerURI, "", notificationTopic+"#")
 	}
@@ -429,6 +432,10 @@ func (s *notificationService) Subscribe(
 	userID, err := authenticatedUserID(stream.Context(), s.cfg, "")
 	if err != nil {
 		return err
+	}
+	if err := s.users.TouchUserPresence(stream.Context(), userID, time.Now()); err != nil {
+		s.cfg.logger.Error("failed to update user presence", "user_id", userID, "error", err)
+		return status.Error(codes.Internal, "could not update user presence")
 	}
 	type result struct {
 		item *ntfnV1.SubscribeResponse
